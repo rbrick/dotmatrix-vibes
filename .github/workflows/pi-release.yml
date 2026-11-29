@@ -1,0 +1,100 @@
+# Builds matrixd and matrix-pi for 64-bit Raspberry Pi OS on every push to
+# main and publishes them as the `pi-latest` release, so the Pis' updater
+# (pi/matrixd-update.sh) only has to download them instead of compiling.
+name: Pi release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One release at a time; a newer push replaces an older one still running.
+concurrency:
+  group: pi-release
+  cancel-in-progress: true
+
+env:
+  # The rpi-rgb-led-matrix commit the Pis were set up with.
+  RGB_MATRIX_REF: 3da7a3bdfca4637bb79ff038bc2bb26965197db5
+  # Pi 3B+. Set explicitly so the compiler can't use newer Arm instructions
+  # (a build on an Apple Silicon Mac crashed with "Illegal instruction").
+  CPU_FLAGS: -mcpu=cortex-a53
+
+jobs:
+  matrixd:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Build matrixd
+        working-directory: go
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: arm64
+        run: go build -trimpath -ldflags="-s -w" -o ../out/matrixd ./cmd/matrixd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matrixd
+          path: out/matrixd
+
+  matrix-pi:
+    runs-on: ubuntu-24.04-arm
+    # Same Debian release (and so glibc) as Raspberry Pi OS on the Pis.
+    container: debian:trixie
+    steps:
+      - name: Install build tools
+        run: apt-get update -qq && apt-get install -y -qq build-essential git ca-certificates >/dev/null
+      - uses: actions/checkout@v4
+      - name: Build rpi-rgb-led-matrix
+        run: |
+          git clone --quiet https://github.com/hzeller/rpi-rgb-led-matrix /opt/rpi-rgb-led-matrix
+          git -C /opt/rpi-rgb-led-matrix checkout --quiet "$RGB_MATRIX_REF"
+          make -C /opt/rpi-rgb-led-matrix/lib CC="gcc $CPU_FLAGS" CXX="g++ $CPU_FLAGS"
+      - name: Build matrix-pi
+        run: make -C pi RGB_MATRIX_DIR=/opt/rpi-rgb-led-matrix CXX="g++ $CPU_FLAGS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matrix-pi
+          path: pi/matrix-pi
+
+  release:
+    needs: [matrixd, matrix-pi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Package
+        run: |
+          mkdir -p pkg dist
+          install -m 0755 artifacts/matrixd/matrixd artifacts/matrix-pi/matrix-pi pkg/
+          install -m 0755 pi/matrixd-update.sh pkg/
+          install -m 0644 pi/matrixd.service pi/matrixd-update.service pi/matrixd-update.timer pkg/
+          echo "$GITHUB_SHA" > pkg/COMMIT
+          tar -C pkg -czf dist/matrixd-pi-arm64.tar.gz .
+          # The updater reads this first: the commit, then the tarball's SHA-256.
+          echo "$GITHUB_SHA $(sha256sum dist/matrixd-pi-arm64.tar.gz | cut -d' ' -f1)" > dist/version.txt
+          cat dist/version.txt
+      - name: Publish pi-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f pi-latest "$GITHUB_SHA"
+          git push -f origin refs/tags/pi-latest
+          notes="Built from $GITHUB_SHA: $(git log -1 --format=%s "$GITHUB_SHA")"
+          if gh release view pi-latest >/dev/null 2>&1; then
+            gh release edit pi-latest --notes "$notes"
+          else
+            gh release create pi-latest --title "Raspberry Pi build" --notes "$notes" --latest
+          fi
+          # Tarball first, version.txt last: a Pi that sees the new version
+          # always finds the matching tarball (and checks its hash anyway).
+          gh release upload pi-latest dist/matrixd-pi-arm64.tar.gz --clobber
+          gh release upload pi-latest dist/version.txt --clobber

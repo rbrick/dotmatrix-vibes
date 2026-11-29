@@ -338,7 +338,9 @@ Do not run other software that uses these GPIO pins at the same time. For reliab
 
 #### Automatic updates from GitHub
 
-`pi/matrixd-update.sh` keeps the Pi on the latest `main`. Every 15 minutes (and 2 minutes after boot) it fetches `https://github.com/rbrick/dotmatrix-vibes`; when `main` has a new commit it builds `matrixd` and `matrix-pi` on the Pi, installs them, restarts `matrixd`, and puts the previous binaries back if the new build doesn't come up. It records the commit it installed in `/var/lib/matrixd-update/installed-commit` and does nothing while that matches `main`. After a successful update it also installs any changed `matrixd.service`, updater script or timer from the repo. It needs Go 1.25+ in `/usr/local/go` and `rpi-rgb-led-matrix` in `/opt/rpi-rgb-led-matrix`.
+`pi/matrixd-update.sh` keeps the Pi on the latest `main` without compiling anything on it. On every push to `main`, the `Pi release` GitHub Action (`.github/workflows/pi-release.yml`) builds `matrixd` and `matrix-pi` for 64-bit Raspberry Pi OS (on an arm64 runner in a Debian trixie container, `-mcpu=cortex-a53`) and publishes them as the [`pi-latest` release](https://github.com/rbrick/dotmatrix-vibes/releases/tag/pi-latest): `matrixd-pi-arm64.tar.gz` (both binaries, the systemd units and the updater) and `version.txt` (the commit and the tarball's SHA-256).
+
+Every 15 minutes (and 2 minutes after boot) the updater downloads `version.txt`. When the commit differs from `/var/lib/matrixd-update/installed-commit`, it downloads the tarball, checks its hash, installs the binaries, restarts `matrixd`, and puts the previous binaries back if the new build doesn't come up. After a successful update it also installs any changed `matrixd.service`, updater script or timer from the tarball. The Pi needs only `curl`: no Go, compiler or `rpi-rgb-led-matrix` checkout.
 
 ```bash
 sudo install -m 0755 pi/matrixd-update.sh /usr/local/bin/matrixd-update
@@ -348,7 +350,7 @@ journalctl -u matrixd-update            # what it did
 sudo systemctl start matrixd-update     # check for an update now
 ```
 
-Build `matrix-pi` on the Pi itself (as above, or let the updater do it): a binary cross-built on an Apple Silicon Mac crashed with "Illegal instruction" on a Pi 3B+.
+Don't install a `matrix-pi` cross-built on an Apple Silicon Mac: one crashed with "Illegal instruction" on a Pi 3B+. Use the release build (compiled for the Pi 3B+'s Cortex-A53) or build it on the Pi.
 
 
 ### Wire protocol

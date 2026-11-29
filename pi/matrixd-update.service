@@ -8,4 +8,4 @@ Type=oneshot
 ExecStart=/usr/local/bin/matrixd-update
 Nice=10
 IOSchedulingClass=idle
-TimeoutStartSec=45min
+TimeoutStartSec=10min
