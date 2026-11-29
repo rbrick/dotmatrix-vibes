@@ -177,7 +177,7 @@
 
   <h2>Paint a picture</h2>
   <section id="upcard" class="card">
-    <label>Picture <input type="file" id="upfile" accept="image/*"></label>
+    <label>Picture <input type="file" id="upfile" accept="image/*,.jpg,.jpeg,.jfif,.png,.gif,.webp,.avif,.bmp,.heic,.heif"></label>
     <canvas id="upprev" width="64" height="32" tabindex="0" aria-label="What will be painted. Drag, or use the arrow keys, to move the picture."></canvas>
     <p class="hint" style="margin:0" id="uphint">Choose a picture, or drop one here. It's shown at the panel's 64×32 LEDs; drag it to choose what fills the panel.</p>
     <div class="row">
@@ -683,15 +683,24 @@ $("paintit").addEventListener("click", () => call("/api/paint", { seconds: Numbe
   const wctx = work.getContext("2d", { willReadFrequently: true });
   let img = null, cx = 0.5, cy = 0.5; // centre of the crop, as fractions of the picture
 
+  // Don't go by file.type: browsers and apps often give JPEGs (and others) an
+  // empty or odd type. Just try to decode whatever was chosen.
   function load(file) {
-    if (!file || !file.type.startsWith("image/")) return;
+    if (!file) { alert("That didn't include a picture file. Save the picture, then choose or drop the file."); return; }
     const url = URL.createObjectURL(file), im = new Image();
     im.onload = () => {
+      URL.revokeObjectURL(url);
+      if (!im.naturalWidth || !im.naturalHeight) { im.onerror(); return; }
       img = im; cx = cy = 0.5; $("upzoom").value = 1;
       $("uppaint").disabled = $("upshow").disabled = false;
-      draw(); URL.revokeObjectURL(url);
+      draw();
     };
-    im.onerror = () => { URL.revokeObjectURL(url); alert("This browser can't read that picture."); };
+    im.onerror = () => {
+      URL.revokeObjectURL(url);
+      const heic = /\.hei[cf]$/i.test(file.name) || /hei[cf]/i.test(file.type);
+      alert(`This browser can't read ${file.name || "that picture"}` +
+        (heic ? ". It's a HEIC photo: export it as JPEG first, or use Safari." : ". Try a JPEG, PNG, GIF or WebP."));
+    };
     im.src = url;
   }
 
