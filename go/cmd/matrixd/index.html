@@ -195,6 +195,20 @@
     </div>
   </section>
 
+  <h2>Art gallery</h2>
+  <form id="gaf">
+    <p class="hint" style="margin:0">Famous paintings from the Google Art Project (public-domain scans on Wikimedia Commons), each painted on the panel brushstroke by brushstroke, then held. Each is downloaded the first time it's shown.</p>
+    <div class="row">
+      <label>Painting time <input type="number" id="gapaint" min="1" max="600" step="1" value="30" aria-label="Painting time in seconds"> s</label>
+      <label>Each painting for <input type="number" id="gadwell" min="6" max="3600" step="1" value="90" aria-label="Seconds per painting"> s</label>
+      <label class="check"><input type="checkbox" id="gashuffle" checked> Shuffle</label>
+      <label class="check"><input type="checkbox" id="galabel" checked> Show title and artist</label>
+    </div>
+    <div class="buttons"><button type="submit">Show gallery</button></div>
+    <p class="hint" id="gastatus" style="margin:0"></p>
+    <details><summary class="hint">The paintings</summary><ul id="galist" class="hint"></ul></details>
+  </form>
+
   <h2>Location</h2>
   <form id="lf">
     <p class="hint" style="margin:0">Shared by weather and prayer times. Saved in this browser; changing it won't change what's on the panel until you select a view.</p>
@@ -440,7 +454,7 @@
 const $ = id => document.getElementById(id);
 
 // Keep related controls on one tab without changing their existing forms or IDs.
-const groups = { Text: "Display", "Saved scenes": "Display", Paint: "Paint", "Paint a picture": "Paint", Location: "Weather", "Prayer times": "Weather", "Weather scene": "Weather",
+const groups = { Text: "Display", "Saved scenes": "Display", Paint: "Paint", "Paint a picture": "Paint", "Art gallery": "Paint", Location: "Weather", "Prayer times": "Weather", "Weather scene": "Weather",
   Planets: "Space", "Solar system": "Space", "Moon phase": "Space", "Northern lights": "Space", Aquarium: "Space", Fractals: "Fractals", Pokémon: "Pokémon",
   "Minecraft server": "Servers", "Starfront roofs": "Servers", "Neo Tokyo": "Neo Tokyo", Rotation: "Rotation", "Connect 4": "Games",
   "Bluetooth controllers": "Controllers" };
@@ -1192,6 +1206,8 @@ function showNT(s) {
   $("btstatus").textContent = s.mode !== "bytes" ? "" : !p ? "Checking…" :
     (p.usd ? `$${p.usd.toFixed(4)} · ${p.eth.toPrecision(3)} ETH · market cap $${Math.round(p.marketCap).toLocaleString()}` : "") +
     (p.error ? ` (can't reach the price API: ${p.error})` : "");
+  if (s.mode === "gallery" && s.paintingShown) $("gastatus").textContent = `Showing ${s.paintingShown.title}, ${s.paintingShown.artist}, ${s.paintingShown.year}`;
+  else if (s.mode !== "gallery" && $("gastatus").textContent.startsWith("Showing")) $("gastatus").textContent = "";
   if (s.mode === "citizen" && s.citizenShown) $("ctstatus").textContent = `Showing Season ${s.citizenShown.season} Citizen #${s.citizenShown.id}`;
   else if (s.mode !== "citizen" && $("ctstatus").textContent.startsWith("Showing")) $("ctstatus").textContent = "";
 }
@@ -1200,6 +1216,24 @@ $("mf").addEventListener("submit", e => {
   call("/api/moon", { south: $("msouth").checked });
 });
 $("aqf").addEventListener("submit", e => { e.preventDefault(); call("/api/aquarium", {}); });
+const gallerySpec = () => ({ paint: Number($("gapaint").value) || 30, dwell: Number($("gadwell").value) || 90,
+  shuffle: $("gashuffle").checked, label: $("galabel").checked });
+$("gaf").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("gastatus").textContent = "Loading… (the first time, a painting takes a few seconds to download)";
+  await call("/api/gallery", gallerySpec());
+});
+fetch("/api/gallery").then(r => r.json()).then(list => {
+  for (const p of list) {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(p.file.replaceAll(" ", "_"));
+    a.target = "_blank"; a.rel = "noopener";
+    a.textContent = p.title;
+    li.append(a, `, ${p.artist}, ${p.year}`);
+    $("galist").append(li);
+  }
+});
 $("auf").addEventListener("submit", e => {
   e.preventDefault();
   call("/api/aurora", { speed: Number($("auspeed").value) });
@@ -1236,6 +1270,8 @@ const views = [
   { mode: "solarsystem", label: "Solar system", seconds: 30, on: false, spec: () =>
       ({ speed: Number($("sspeed").value), label: $("slabel").checked }) },
   { mode: "aquarium", label: "Aquarium", seconds: 60, on: false, spec: () => ({}) },
+  { mode: "gallery", label: "Art gallery (one painting a turn)", seconds: 90, on: false, spec: secs =>
+      ({ ...gallerySpec(), dwell: Math.max(secs, (Number($("gapaint").value) || 30) + 5) }) },
   { mode: "aurora", label: "Northern lights", seconds: 60, on: false, spec: () => ({ speed: Number($("auspeed").value) }) },
   { mode: "fractal", label: "Fractals", seconds: 60, on: false, spec: () =>
       ({ set: $("frset").value, speed: Number($("frspeed").value) }) },
@@ -1305,6 +1341,10 @@ function loadSpec(s) {
     $("ctid").value = s.citizen.id || ""; $("ctseason").value = String(s.citizen.season || 0);
     $("ctzoom").checked = s.citizen.zoom; $("ctlabel").checked = s.citizen.label;
   }
+  if (s.gallery) {
+    $("gapaint").value = String(s.gallery.paint || 30); $("gadwell").value = String(s.gallery.dwell || 90);
+    $("gashuffle").checked = s.gallery.shuffle; $("galabel").checked = s.gallery.label;
+  }
   if (s.aurora) $("auspeed").value = String(s.aurora.speed || 1);
   if (s.fractal) { $("frset").value = s.fractal.set || "both"; $("frspeed").value = String(s.fractal.speed || 1); }
   if (s.solarsystem) { $("sspeed").value = String(s.solarsystem.speed || 0); $("slabel").checked = s.solarsystem.label; }
@@ -1313,7 +1353,7 @@ function loadSpec(s) {
 // --- Saved scenes ---
 const modeNames = { text: "text", weather: "weather", prayer: "prayer times", planet: "planet", pokemon: "Pokémon", moon: "moon phase",
   solarsystem: "solar system", minecraft: "Minecraft", starfront: "Starfront", bytes: "$BYTES", citizen: "Citizen",
-  fractal: "fractals", aurora: "northern lights", aquarium: "aquarium", rotation: "rotation", image: "image", painting: "painting" };
+  fractal: "fractals", aurora: "northern lights", aquarium: "aquarium", gallery: "art gallery", rotation: "rotation", image: "image", painting: "painting" };
 function drawScenes(list) {
   if (!list) return;
   const box = $("scenes");

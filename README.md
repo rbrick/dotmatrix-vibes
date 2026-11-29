@@ -73,7 +73,7 @@ claude mcp add --transport http dotmatrix http://dotmatrix.local:8080/mcp
 
 Tools: `view_panel` returns a picture of what the panel shows (each LED an 8×8 block, grid lines every 8 LEDs); `draw` runs a list of operations (`pixel`, `line`, `rect`, `circle`, `fill`, `text`, `sprite`, `clear`) on what the panel shows, or on black with `"base":"blank"`, then shows the result and returns a picture of it; `read_pixels` returns a region's exact colours as palette rows, the same format `sprite` takes. Like Paint, drawing replaces the panel's content with a still picture that's saved like any other. There's no authentication, the same as the rest of the API, so only expose `matrixd` on a network you trust.
 
-**Paintings and photos.** `go/cmd/paintpanel` turns a picture into a panel picture: it crops it to the panel's 2:1 shape (or, with `-fit`, shows the whole picture and continues its edges to fill the sides), averages the pixels behind each LED, and lifts dark tones that the LEDs would show as black. `-preview` saves what the LEDs will show, so try crops with `-n` (don't send) first. `-top`/`-left` are where the crop starts as fractions of the picture's height/width, and `-w` is its width as a fraction of the picture's width. `-in` also takes an http(s) URL, such as a Wikimedia Commons `Special:FilePath/…?width=1200` link.
+**Paintings and photos.** `go/cmd/paintpanel` turns a picture into a panel picture: it crops it to the panel's 2:1 shape (or, with `-fit`, shows the whole picture and continues its edges to fill the sides), averages the pixels behind each LED, and lifts dark tones that the LEDs would show as black. `-preview` saves what the LEDs will show, so try crops with `-n` (don't send) first. `-top`/`-left` are where the crop starts as fractions of the picture's height/width, and `-w` is its width as a fraction of the picture's width. `-in` also takes an http(s) URL, such as a Wikimedia Commons `Special:FilePath/…?width=1200` link. The conversion is `go/picture`, shared with the art gallery.
 
 ```bash
 cd go
@@ -213,6 +213,18 @@ A live reef tank. Two clownfish dart around their swaying anemone, two blue tang
 curl -X POST localhost:8080/api/aquarium
 ```
 
+### Art gallery
+
+A slideshow of famous paintings from the [Google Art Project](https://commons.wikimedia.org/wiki/Category:Google_Art_Project): the public-domain, gallery-quality scans Google released on Wikimedia Commons. Each painting is painted on the panel brushstroke by brushstroke (like **Watch it painted**), held, and then the next one is painted. With `"label"`, its title, artist and year scroll along the bottom once it's finished. The 13 paintings (Van Gogh, Hokusai, Monet, Vermeer, Bruegel, Botticelli, Holbein, Seurat) each have a crop picked by eye from LED previews, so they read at 64×32. Paintings that were too dark or too busy at this size, like *The Night Watch*, were left out. Each one is downloaded from Commons the first time it's shown, then cached at panel size in `~/.cache/matrixd/gallery`. If a painting can't be downloaded, the gallery skips it.
+
+```bash
+curl -d '{}' localhost:8080/api/gallery                                        # shuffled, 30 s painting, 90 s each
+curl -d '{"paint":60,"dwell":300,"shuffle":false,"label":false}' localhost:8080/api/gallery
+curl localhost:8080/api/gallery                                                 # the paintings
+```
+
+`paint` is the seconds spent painting each picture (1–600), and `dwell` is the seconds per painting, painting included (at least `paint` + 5). The reply's `paintingShown` names the painting on the panel. On the control page it's **Art gallery**, on the Paint tab. In a rotation, give it a turn of `dwell` seconds to show one painting per turn. The controller's Displays menu has **ART GALLERY**. The list of paintings and their crops is `go/gallery/paintings.go`.
+
 ### Northern lights
 
 The aurora over a dark, starry sky, above a range of dark mountains (their skyline catching its light, a little snow on the summits), a black pine treeline, and a lake that mirrors it all with gentle ripples and drifting light streaks. Three folded curtains ripple and drift: a high, mostly red crown, a bright green main curtain and a lower blue fold. Each is coloured by height, like a real aurora: a violet fringe on the lower edge, the green band, and red higher up. Bright waves sweep along the curtains while rays shimmer and stars twinkle. The code is `go/aurora`.
@@ -249,7 +261,7 @@ curl -d '{"items":[
 ]}' localhost:8080/api/rotation
 ```
 
-Each item is a `mode` (`prayer`, `planet`, `moon`, `solarsystem`, `minecraft`, `starfront`, `bytes`, `citizen`, `fractal`, `aurora`, `aquarium`, `pokemon` or `text`), that mode's settings (the same as its own endpoint), and `seconds`. On the control page, tick the views in the Rotation section; each uses the settings in its own section.
+Each item is a `mode` (`prayer`, `planet`, `moon`, `solarsystem`, `minecraft`, `starfront`, `bytes`, `citizen`, `fractal`, `aurora`, `aquarium`, `gallery`, `pokemon` or `text`), that mode's settings (the same as its own endpoint), and `seconds`. On the control page, tick the views in the Rotation section; each uses the settings in its own section.
 
 ### Pokémon
 

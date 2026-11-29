@@ -10,6 +10,7 @@ import (
 	"dotmatrix/aquarium"
 	"dotmatrix/aurora"
 	"dotmatrix/fractal"
+	"dotmatrix/gallery"
 	"dotmatrix/matrix"
 	"dotmatrix/minecraft"
 	"dotmatrix/moonphase"
@@ -26,7 +27,7 @@ import (
 // shows, or one view of a rotation. Mode says which of the other fields is
 // set.
 type sceneSpec struct {
-	Mode     string           `json:"mode"` // "text", "prayer", "planet", "pokemon", "moon", "solarsystem", "minecraft", "starfront", "bytes", "citizen", "fractal", "aurora" or "aquarium"
+	Mode     string           `json:"mode"` // "text", "prayer", "planet", "pokemon", "moon", "solarsystem", "minecraft", "starfront", "bytes", "citizen", "fractal", "aurora", "aquarium" or "gallery"
 	Text     *textRequest     `json:"text,omitempty"`
 	Prayer   *prayerRequest   `json:"prayer,omitempty"`
 	Planet   *planetRequest   `json:"planet,omitempty"`
@@ -41,6 +42,35 @@ type sceneSpec struct {
 	Fractal  *fractalRequest  `json:"fractal,omitempty"`
 	Aurora   *auroraRequest   `json:"aurora,omitempty"`
 	Aquarium *aquariumRequest `json:"aquarium,omitempty"`
+	Gallery  *galleryRequest  `json:"gallery,omitempty"`
+}
+
+// galleryRequest shows famous paintings from the Google Art Project, each
+// painted brushstroke by brushstroke.
+type galleryRequest struct {
+	Paint   float64 `json:"paint,omitempty"` // seconds spent painting each one; default 30
+	Dwell   float64 `json:"dwell,omitempty"` // seconds per painting, painting included; default 90
+	Shuffle bool    `json:"shuffle"`
+	Label   bool    `json:"label"`
+}
+
+// UnmarshalJSON shuffles and shows captions unless told not to.
+func (r *galleryRequest) UnmarshalJSON(b []byte) error {
+	type plain galleryRequest
+	p := plain{Shuffle: true, Label: true}
+	err := json.Unmarshal(b, &p)
+	*r = galleryRequest(p)
+	return err
+}
+
+var gallerySource = gallery.DefaultSource()
+
+func (r galleryRequest) scene() (*gallery.Scene, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	return gallery.New(ctx, gallerySource, gallery.Options{
+		Paint: r.Paint, Dwell: time.Duration(r.Dwell * float64(time.Second)), Shuffle: r.Shuffle, Label: r.Label,
+	})
 }
 
 // aquariumRequest has no settings: the tank always has the same fish.
@@ -227,6 +257,11 @@ func (s sceneSpec) build() (matrix.Scene, error) {
 			return nil, missing()
 		}
 		return aquarium.New(), nil
+	case "gallery":
+		if s.Gallery == nil {
+			return nil, missing()
+		}
+		return s.Gallery.scene()
 	}
 	return nil, fmt.Errorf("unknown mode %q", s.Mode)
 }
@@ -271,6 +306,10 @@ func specOf(scene matrix.Scene) (sceneSpec, bool) {
 		return sceneSpec{Mode: "aurora", Aurora: &auroraRequest{Speed: sc.Speed}}, true
 	case *aquarium.Scene:
 		return sceneSpec{Mode: "aquarium", Aquarium: &aquariumRequest{}}, true
+	case *gallery.Scene:
+		return sceneSpec{Mode: "gallery", Gallery: &galleryRequest{
+			Paint: sc.Paint, Dwell: sc.Dwell.Seconds(), Shuffle: sc.Shuffle, Label: sc.Label,
+		}}, true
 	}
 	return sceneSpec{}, false
 }

@@ -69,11 +69,17 @@
 //	POST /api/aquarium    {}
 //	                      a reef tank: clownfish round their anemone, blue tangs and
 //	                      a betta swimming over sand, seaweed and bubbles
+//	POST /api/gallery     {"paint":30,"dwell":90,"shuffle":true,"label":true}
+//	                      famous paintings from the Google Art Project (public-domain
+//	                      scans on Wikimedia Commons, downloaded once, then cached),
+//	                      each painted for paint seconds and shown for dwell seconds,
+//	                      with its title, artist and year scrolled along the bottom
+//	GET  /api/gallery     the paintings: [{"title":"The Starry Night","artist":...}, ...]
 //	POST /api/rotation    {"items":[{"mode":"prayer","prayer":{...},"seconds":180},
 //	                                {"mode":"planet","planet":{...},"seconds":20},
 //	                                {"mode":"moon","moon":{},"seconds":20}]}
 //	                      takes turns showing views; each item is a mode ("text",
-//	                      "prayer", "weather", "planet", "pokemon", "moon", "solarsystem", "minecraft", "starfront", "bytes", "citizen", "fractal", "aurora" or "aquarium") with
+//	                      "prayer", "weather", "planet", "pokemon", "moon", "solarsystem", "minecraft", "starfront", "bytes", "citizen", "fractal", "aurora", "aquarium" or "gallery") with
 //	                      the same
 //	                      settings as that mode's endpoint
 //	GET    /api/scenes             saved scenes: [{"name":"Welcome","mode":"text",...}, ...]
@@ -121,6 +127,7 @@ import (
 
 	"dotmatrix/aquarium"
 	"dotmatrix/connect4"
+	"dotmatrix/gallery"
 	"dotmatrix/gamepad"
 	"dotmatrix/matrix"
 	"dotmatrix/menu"
@@ -217,10 +224,23 @@ type stateResponse struct {
 	Port      string `json:"port,omitempty"`
 	Error     string `json:"error,omitempty"`
 	content
-	MCStatus   *mcStatus   `json:"minecraftStatus,omitempty"` // when showing a Minecraft server
-	RoofStatus *roofStatus `json:"starfrontStatus,omitempty"` // when showing Starfront
-	BytesPrice *bytesPrice `json:"bytesPrice,omitempty"`      // when showing $BYTES
-	Citizen    *citizenNow `json:"citizenShown,omitempty"`    // when showing a Citizen
+	MCStatus   *mcStatus    `json:"minecraftStatus,omitempty"` // when showing a Minecraft server
+	RoofStatus *roofStatus  `json:"starfrontStatus,omitempty"` // when showing Starfront
+	BytesPrice *bytesPrice  `json:"bytesPrice,omitempty"`      // when showing $BYTES
+	Citizen    *citizenNow  `json:"citizenShown,omitempty"`    // when showing a Citizen
+	Painting   *paintingNow `json:"paintingShown,omitempty"`   // when showing the gallery
+}
+
+// paintingNow is a painting in the gallery.
+type paintingNow struct {
+	Title  string `json:"title"`
+	Artist string `json:"artist"`
+	Year   string `json:"year"`
+	File   string `json:"file"` // on Wikimedia Commons
+}
+
+func paintingNowOf(p gallery.Painting) *paintingNow {
+	return &paintingNow{p.Title, p.Artist, p.Year, p.File}
 }
 
 // bytesPrice is the latest $BYTES price.
@@ -582,6 +602,7 @@ func main() {
 				{ID: "config:starfront", Label: "STARFRONT"},
 				{ID: "config:bytes", Label: "BYTES PRICE"},
 				{ID: "config:citizen", Label: "CITIZENS"},
+				{ID: "display:gallery:show", Label: "ART GALLERY"},
 			}
 			if _, _, ok := configuredLocation(); ok {
 				items = append(items, menu.Item{ID: "config:weather", Label: "WEATHER"}, menu.Item{ID: "config:prayer", Label: "PRAYER CLOCK"})
@@ -716,6 +737,8 @@ func main() {
 								showControllerDisplay(player, sceneSpec{Mode: "moon", Moon: &moonRequest{South: value == "south"}}, persist)
 							case "aquarium":
 								showControllerDisplay(player, sceneSpec{Mode: "aquarium", Aquarium: &aquariumRequest{}}, persist)
+							case "gallery":
+								showControllerDisplay(player, sceneSpec{Mode: "gallery", Gallery: &galleryRequest{Shuffle: true, Label: true}}, persist)
 							case "aurora":
 								var speed float64
 								fmt.Sscan(value, &speed)
@@ -994,6 +1017,33 @@ func main() {
 		persist()
 		writeState(w, player)
 	})
+	mux.HandleFunc("POST /api/gallery", func(w http.ResponseWriter, r *http.Request) {
+		req := galleryRequest{Shuffle: true, Label: true}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&req); err != nil && err != io.EOF {
+			http.Error(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		s, err := req.scene()
+		if err != nil {
+			code := http.StatusBadGateway // couldn't download a painting
+			if errors.Is(err, gallery.ErrBadOptions) {
+				code = http.StatusBadRequest
+			}
+			http.Error(w, err.Error(), code)
+			return
+		}
+		player.Show(s)
+		persist()
+		writeState(w, player)
+	})
+	mux.HandleFunc("GET /api/gallery", func(w http.ResponseWriter, r *http.Request) {
+		list := make([]*paintingNow, len(gallery.Paintings))
+		for i, p := range gallery.Paintings {
+			list[i] = paintingNowOf(p)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(list)
+	})
 	mux.HandleFunc("POST /api/solarsystem", func(w http.ResponseWriter, r *http.Request) {
 		req := solarRequest{Label: true}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&req); err != nil && err != io.EOF {
@@ -1127,6 +1177,8 @@ func writeState(w http.ResponseWriter, p *matrix.Player) {
 	case *neotokyo.CitizenScene:
 		season, id := sc.Current()
 		resp.Citizen = &citizenNow{season, id}
+	case *gallery.Scene:
+		resp.Painting = paintingNowOf(sc.Current())
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
