@@ -449,6 +449,13 @@
     <div class="buttons"><button type="button" id="btscan">Scan for controllers</button></div>
     <div id="btcontrollers"><p class="hint">Checking Bluetooth…</p></div>
   </section>
+
+  <h2>Software update</h2>
+  <section id="upd">
+    <p class="hint" id="updstatus">Checking…</p>
+    <div class="buttons"><button type="button" id="updnow" disabled>Update now</button></div>
+    <p class="hint" style="margin:0">The panel checks for a new version every 15 minutes by itself. Update now checks straight away; with a new version, the panel restarts and comes back showing what it showed before.</p>
+  </section>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -457,7 +464,7 @@ const $ = id => document.getElementById(id);
 const groups = { Text: "Display", "Saved scenes": "Display", Paint: "Paint", "Paint a picture": "Paint", "Art gallery": "Paint", Location: "Weather", "Prayer times": "Weather", "Weather scene": "Weather",
   Planets: "Space", "Solar system": "Space", "Moon phase": "Space", "Northern lights": "Space", Aquarium: "Space", Fractals: "Fractals", Pokémon: "Pokémon",
   "Minecraft server": "Servers", "Starfront roofs": "Servers", "Neo Tokyo": "Neo Tokyo", Rotation: "Rotation", "Connect 4": "Games",
-  "Bluetooth controllers": "Controllers" };
+  "Bluetooth controllers": "Controllers", "Software update": "Update" };
 const panels = {}, tabButtons = {}, main = document.querySelector("main");
 let currentPanel;
 for (const node of [...main.children].slice(4)) {
@@ -1215,6 +1222,40 @@ $("mf").addEventListener("submit", e => {
   e.preventDefault();
   call("/api/moon", { south: $("msouth").checked });
 });
+// --- Software update ---
+(() => {
+  const short = c => c ? c.slice(0, 7) : "?";
+  async function check() {
+    let s;
+    try { s = await (await fetch("/api/update")).json(); } catch { $("updstatus").textContent = "Can't reach the panel."; return; }
+    if (!s.available) { $("updstatus").textContent = "This machine doesn't have the auto-updater."; $("updnow").disabled = true; return; }
+    $("updnow").disabled = s.updating;
+    $("updstatus").textContent = s.updating ? "Updating…" :
+      s.error ? `Running ${short(s.installed)}. Couldn't check for a newer version (${s.error}).` :
+      s.installed === s.latest ? `Up to date (${short(s.installed)}).` :
+      `Running ${short(s.installed)}; version ${short(s.latest)} is available.`;
+    return s;
+  }
+  $("updnow").addEventListener("click", async () => {
+    const before = await check();
+    const r = await fetch("/api/update", { method: "POST" });
+    if (!r.ok) { alert(await r.text()); return; }
+    $("updnow").disabled = true; $("updstatus").textContent = "Updating…";
+    // Wait for the updater to finish (and matrixd to restart, if it updated).
+    for (let i = 0; i < 90; i++) {
+      await new Promise(ok => setTimeout(ok, 2000));
+      let s;
+      try { s = await (await fetch("/api/update")).json(); } catch { continue; } // restarting
+      if (s.updating) continue;
+      if (before && s.installed !== before.installed) { location.reload(); return; }
+      await check();
+      return;
+    }
+    check();
+  });
+  document.addEventListener("tabchange", e => { if (e.detail === "Update") check(); });
+  if (!$("upd").closest(".tab-panel").hidden) check();
+})();
 $("aqf").addEventListener("submit", e => { e.preventDefault(); call("/api/aquarium", {}); });
 const gallerySpec = () => ({ paint: Number($("gapaint").value) || 30, dwell: Number($("gadwell").value) || 90,
   shuffle: $("gashuffle").checked, label: $("galabel").checked });

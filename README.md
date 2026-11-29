@@ -354,6 +354,8 @@ Do not run other software that uses these GPIO pins at the same time. For reliab
 
 Every 15 minutes (and 2 minutes after boot) the updater downloads `version.txt`. When the commit differs from `/var/lib/matrixd-update/installed-commit`, it downloads the tarball, checks its hash, installs the binaries, restarts `matrixd`, and puts the previous binaries back if the new build doesn't come up. After a successful update it also installs any changed `matrixd.service`, updater script or timer from the tarball. The Pi needs only `curl`: no Go, compiler or `rpi-rgb-led-matrix` checkout.
 
+To update without waiting for the next check, press **Update now** on the control page's Update tab, which also shows the version installed and the latest build. Or `POST /api/update` (`GET /api/update` for the versions), or run `sudo systemctl start matrixd-update` on the Pi. A new build takes a few minutes to appear after a push to `main`. Until then, it reports up to date.
+
 ```bash
 sudo install -m 0755 pi/matrixd-update.sh /usr/local/bin/matrixd-update
 sudo install -m 0644 pi/matrixd-update.service pi/matrixd-update.timer /etc/systemd/system/

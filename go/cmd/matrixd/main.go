@@ -459,6 +459,7 @@ func main() {
 	})
 	registerMCP(mux, player, persist)
 	handlePaint(mux, player, persist)
+	handleUpdate(mux)
 	mux.HandleFunc("GET /api/emoji", func(w http.ResponseWriter, r *http.Request) {
 		type item struct {
 			Name   string     `json:"name"`
