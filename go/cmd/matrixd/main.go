@@ -77,6 +77,9 @@
 //	                      filter keeps those whose artist or movement contains it,
 //	                      and "paintings":["The Starry Night",...] picks them by title
 //	GET  /api/gallery     the paintings: [{"title":"The Starry Night","artist":...}, ...]
+//	GET  /api/gallery/{n}/picture.png  painting n (from 0) as the panel shows it, 64×32
+//	POST /api/gallery/show {"painting":"The Starry Night"}
+//	                      shows that painting, still, as an image
 //	POST /api/rotation    {"items":[{"mode":"prayer","prayer":{...},"seconds":180},
 //	                                {"mode":"planet","planet":{...},"seconds":20},
 //	                                {"mode":"moon","moon":{},"seconds":20}]}
@@ -117,8 +120,8 @@ import (
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
-	_ "image/png"
 	"io"
+	"io/fs"
 	"log"
 	"mime"
 	"net/http"
@@ -144,7 +147,9 @@ import (
 	"dotmatrix/tetris"
 )
 
-//go:embed index.html
+// The control page: web/index.html, its stylesheet and its scripts.
+//
+//go:embed web
 var static embed.FS
 
 type textRequest struct {
@@ -231,19 +236,6 @@ type stateResponse struct {
 	BytesPrice *bytesPrice  `json:"bytesPrice,omitempty"`      // when showing $BYTES
 	Citizen    *citizenNow  `json:"citizenShown,omitempty"`    // when showing a Citizen
 	Painting   *paintingNow `json:"paintingShown,omitempty"`   // when showing the gallery
-}
-
-// paintingNow is a painting in the gallery.
-type paintingNow struct {
-	Title    string `json:"title"`
-	Artist   string `json:"artist"`
-	Year     string `json:"year"`
-	Movement string `json:"movement"`
-	File     string `json:"file"` // on Wikimedia Commons
-}
-
-func paintingNowOf(p gallery.Painting) *paintingNow {
-	return &paintingNow{p.Title, p.Artist, p.Year, p.Movement, p.File}
 }
 
 // bytesPrice is the latest $BYTES price.
@@ -453,7 +445,8 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /", http.FileServerFS(static))
+	web, _ := fs.Sub(static, "web") // cannot fail: "web" is embedded
+	mux.Handle("GET /", noCache(http.FileServerFS(web)))
 	mux.HandleFunc("GET /api/frame/stream", func(w http.ResponseWriter, r *http.Request) {
 		streamFrames(w, r, player)
 	})
@@ -463,6 +456,7 @@ func main() {
 	registerMCP(mux, player, persist)
 	handlePaint(mux, player, persist)
 	handleUpdate(mux)
+	handleGallery(mux, player, persist)
 	mux.HandleFunc("GET /api/emoji", func(w http.ResponseWriter, r *http.Request) {
 		type item struct {
 			Name   string     `json:"name"`
@@ -1021,33 +1015,6 @@ func main() {
 		persist()
 		writeState(w, player)
 	})
-	mux.HandleFunc("POST /api/gallery", func(w http.ResponseWriter, r *http.Request) {
-		req := galleryRequest{Shuffle: true, Label: true}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&req); err != nil && err != io.EOF {
-			http.Error(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-		s, err := req.scene()
-		if err != nil {
-			code := http.StatusBadGateway // couldn't download a painting
-			if errors.Is(err, gallery.ErrBadOptions) {
-				code = http.StatusBadRequest
-			}
-			http.Error(w, err.Error(), code)
-			return
-		}
-		player.Show(s)
-		persist()
-		writeState(w, player)
-	})
-	mux.HandleFunc("GET /api/gallery", func(w http.ResponseWriter, r *http.Request) {
-		list := make([]*paintingNow, len(gallery.Paintings))
-		for i, p := range gallery.Paintings {
-			list[i] = paintingNowOf(p)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(list)
-	})
 	mux.HandleFunc("POST /api/solarsystem", func(w http.ResponseWriter, r *http.Request) {
 		req := solarRequest{Label: true}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&req); err != nil && err != io.EOF {
@@ -1186,4 +1153,14 @@ func writeState(w http.ResponseWriter, p *matrix.Player) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
+}
+
+// noCache makes browsers check for a newer page on every load (embedded
+// files carry no modification time to check against), so an update shows
+// on a normal reload.
+func noCache(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		h.ServeHTTP(w, r)
+	})
 }

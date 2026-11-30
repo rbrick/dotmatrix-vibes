@@ -1,6 +1,10 @@
 package gallery
 
-import "dotmatrix/picture"
+import (
+	"strings"
+
+	"dotmatrix/picture"
+)
 
 // Painting is one picture in the gallery: a public-domain scan on Wikimedia
 // Commons (all but one from the Google Art Project), and the part of it the
@@ -13,6 +17,16 @@ type Painting struct {
 	Movement string          // e.g. "Impressionism", "Post-Impressionism"
 	Caption  string          // shown on the panel; only the small font's characters
 	Crop     picture.Options // chosen by eye from LED previews; Gamma and Saturation default to 0.8 and 1.2
+}
+
+// Find returns the painting with this title (any case).
+func Find(title string) (Painting, bool) {
+	for _, p := range Paintings {
+		if fold(p.Title) == fold(strings.TrimSpace(title)) {
+			return p, true
+		}
+	}
+	return Painting{}, false
 }
 
 // Movements.

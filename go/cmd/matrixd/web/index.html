@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LED Matrix</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>LED Matrix</h1>
+  <p id="status">connecting…</p>
+  <div id="preview" aria-label="Live preview of the panel" role="img"><canvas id="led"></canvas></div>
+  <nav id="tabs" aria-label="Display controls" role="tablist"></nav>
+  <h2>Text</h2>
+  <form id="f">
+    <label>Text (up to 4 lines)
+      <textarea id="text" maxlength="500"></textarea>
+    </label>
+    <div id="emoji" aria-label="Insert emoji"></div>
+    <div id="balls" aria-label="Insert a Poké Ball"></div>
+    <p class="hint">Pokémon work too: <code>:pikachu:</code>, <code>:shiny-gyarados:</code>. Colour part of the text with <code>:pink:</code>, <code>:#00ff80:</code> or <code>:default:</code>.</p>
+    <div class="row">
+      <label>Colour <input type="color" id="color" value="#ffffff"></label>
+      <label>Background <input type="color" id="background" value="#000000"></label>
+    </div>
+    <div class="row">
+      <label>Scroll
+        <select id="scroll"><option>auto</option><option>always</option><option>never</option></select>
+      </label>
+      <label>Align
+        <select id="align"><option>center</option><option>left</option><option>right</option></select>
+      </label>
+      <label>Speed (px/s) <input type="number" id="speed" min="1" max="200" value="24"></label>
+    </div>
+    <label>Brightness <input type="range" id="brightness" min="0" max="255"></label>
+    <div class="buttons">
+      <button type="submit">Show</button>
+      <button type="button" id="clear">Clear</button>
+    </div>
+  </form>
+
+  <h2>Saved scenes</h2>
+  <form id="scf">
+    <div id="scenes"></div>
+    <div class="buttons">
+      <input type="text" id="scname" maxlength="40" placeholder="Name" aria-label="Scene name" autocomplete="off">
+      <button type="submit">Save what's showing</button>
+      <button type="button" id="paintit" title="Repaint what the panel shows, from a toned ground and big brushstrokes down to fine detail">🖌 Watch it painted</button>
+      <label class="secs" title="How long the painting takes">in <input type="number" id="paintsecs" min="1" max="600" step="1" value="30" aria-label="Painting time in seconds"> s</label>
+    </div>
+    <p class="hint" style="margin:0">Saves whatever is on the panel now (text, a planet, a rotation…) to show again later. Saving with an existing name replaces it. <b>Watch it painted</b> repaints what's showing, brushstroke by brushstroke; save that to replay it later.</p>
+  </form>
+
+  <h2>Paint</h2>
+  <section id="paint" class="card">
+    <p class="hint" style="margin:0">Paint straight onto the preview above. The first stroke starts from whatever the panel is showing; every change goes to the panel as you draw.</p>
+    <div class="tools" role="radiogroup" aria-label="Tool" id="ptools">
+      <button type="button" data-tool="brush" title="Brush (B)">🖌️ Brush</button>
+      <button type="button" data-tool="spray" title="Spray can (S)">💨 Spray</button>
+      <button type="button" data-tool="rainbow" title="Rainbow brush (R)">🌈 Rainbow</button>
+      <button type="button" data-tool="eraser" title="Eraser (E)">🧽 Eraser</button>
+      <button type="button" data-tool="fill" title="Fill (F)">🪣 Fill</button>
+      <button type="button" data-tool="picker" title="Pick a colour from the picture (I)">💧 Picker</button>
+      <button type="button" data-tool="stamp" title="Stamp the chosen emoji (T)">⭐ Stamp</button>
+    </div>
+    <div class="row">
+      <label>Colour <input type="color" id="pcolor" value="#ff3b30"></label>
+      <label>Brush size
+        <select id="psize"><option value="1">1 px</option><option value="2">2 px</option><option value="3" selected>3 px</option><option value="5">5 px</option><option value="7">7 px</option></select>
+      </label>
+      <label>Brush tip
+        <select id="pshape"><option value="round">Round</option><option value="square">Square</option></select>
+      </label>
+    </div>
+    <div id="pswatches" aria-label="Colour swatches"></div>
+    <div>
+      <div class="hint" style="margin-bottom:4px">Emoji: drag one onto the picture, or tap one and use Stamp.</div>
+      <div id="pemoji" aria-label="Emoji to drag onto the picture"></div>
+    </div>
+    <div class="row">
+      <label>Emoji size
+        <select id="pescale"><option value="1">7 px</option><option value="2" selected>14 px</option><option value="3">21 px</option><option value="4">28 px</option></select>
+      </label>
+      <label class="check" style="align-self:end; padding-bottom:9px"><input type="checkbox" id="pmirror"> Mirror left ↔ right</label>
+    </div>
+    <div class="buttons" style="flex-wrap:wrap">
+      <button type="button" id="pundo" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
+      <button type="button" id="predo" title="Redo (Ctrl+Shift+Z)" disabled>↷ Redo</button>
+      <button type="button" id="pfillall">Fill all</button>
+      <button type="button" id="pblank">Blank canvas</button>
+    </div>
+    <p class="hint" style="margin:0">Keep a painting with <b>Save what's showing</b> under Display → Saved scenes.</p>
+  </section>
+
+  <h2>Paint a picture</h2>
+  <section id="upcard" class="card">
+    <label>Picture <input type="file" id="upfile" accept="image/*,.jpg,.jpeg,.jfif,.png,.gif,.webp,.avif,.bmp,.heic,.heif"></label>
+    <canvas id="upprev" width="64" height="32" tabindex="0" aria-label="What will be painted. Drag, or use the arrow keys, to move the picture."></canvas>
+    <p class="hint" style="margin:0" id="uphint">Choose a picture, or drop one here. It's shown at the panel's 64×32 LEDs; drag it to choose what fills the panel.</p>
+    <div class="row">
+      <label>Framing
+        <select id="upframe"><option value="fill">Fill the panel</option><option value="fit">Whole picture</option></select>
+      </label>
+      <label>Zoom <input type="range" id="upzoom" min="1" max="4" step="0.05" value="1"></label>
+      <label title="LEDs show dark tones as black; this lifts them">Brighten <input type="range" id="upbright" min="0" max="100" value="40"></label>
+      <label>Colour <input type="range" id="upsat" min="50" max="200" value="120"></label>
+    </div>
+    <div class="buttons">
+      <button type="button" id="uppaint" disabled>🖌 Paint it</button>
+      <label class="secs">in <input type="number" id="upsecs" min="1" max="600" step="1" value="30" aria-label="Painting time in seconds"> s</label>
+      <button type="button" id="upshow" disabled>Show now</button>
+    </div>
+  </section>
+
+  <h2>Art gallery</h2>
+  <form id="gaf"></form> <!-- built by js/gallery.js -->
+
+  <h2>Location</h2>
+  <form id="lf">
+    <p class="hint" style="margin:0">Shared by weather and prayer times. Saved in this browser; changing it won't change what's on the panel until you select a view.</p>
+    <div class="row">
+      <label>Latitude <input type="number" id="lat" step="any" min="-90" max="90" required></label>
+      <label>Longitude <input type="number" id="long" step="any" min="-180" max="180" required></label>
+    </div>
+    <div class="buttons"><button type="button" id="locate">Use my location</button></div>
+    <p class="hint" id="lochint" style="margin:0"></p>
+  </form>
+
+  <h2>Prayer times</h2>
+  <form id="pf">
+    <div class="row">
+      <label>Method
+        <select id="method">
+          <option value="ISNA">ISNA (North America)</option>
+          <option value="MWL">Muslim World League</option>
+          <option value="EGAS">Egyptian General Authority</option>
+          <option value="Karachi">Karachi</option>
+          <option value="UAE">Dubai (UAE)</option>
+          <option value="Kuwait">Kuwait</option>
+        </select>
+      </label>
+      <label>Timezone <input type="text" id="timezone" placeholder="Native (e.g. America/Chicago)" list="timezones"></label>
+      <datalist id="timezones"><option value="UTC"><option value="America/New_York"><option value="America/Chicago"><option value="America/Denver"><option value="America/Los_Angeles"><option value="Europe/London"><option value="Europe/Paris"><option value="Asia/Dubai"><option value="Asia/Karachi"><option value="Asia/Tokyo"><option value="Australia/Sydney"></datalist>
+      <label class="check"><input type="checkbox" id="clock24"> 24-hour clock</label>
+    </div>
+    <p class="hint" style="margin:0">Leave timezone blank to use the server's native timezone. Use an IANA name for another zone.</p>
+    <div class="buttons"><button type="submit">Show prayer times</button></div>
+  </form>
+
+  <h2>Weather scene</h2>
+  <form id="wf">
+    <p class="hint" style="margin:0">Live sky and calculated solar times for the shared location above; Open-Meteo supplies only weather.</p>
+    <div class="row">
+      <label>Update <select id="wrefresh"><option value="300">Every 5 min</option><option value="600" selected>Every 10 min</option><option value="1800">Every 30 min</option></select></label>
+    </div>
+    <div class="row">
+      <label>Debug: time of day
+        <select id="wpreview"><option value="">Live time</option><option value="sunrise">Sunrise preview</option><option value="sunset">Sunset preview</option><option value="night">Night preview</option></select>
+      </label>
+      <label>Debug: conditions
+        <select id="wconditions"><option value="">Live weather</option><option value="rain">Rain preview</option><option value="storm">Thunderstorm preview</option></select>
+      </label>
+    </div>
+    <p class="hint" style="margin:0">Sunrise and sunset loop through twilight; Night runs from dusk through sunrise in 2½ minutes so you can watch the moon set as the sun comes up. Previews affect only the display; select Live time and Live weather to return to current conditions.</p>
+    <div class="buttons"><button type="submit">Show weather</button></div>
+  </form>
+
+  <h2>Planets</h2>
+  <form id="plf">
+    <div class="row">
+      <label>Show
+        <select id="plbody">
+          <option value="tour">Tour of the solar system</option>
+          <option value="sun">Sun</option><option value="mercury">Mercury</option><option value="venus">Venus</option>
+          <option value="earth">Earth</option><option value="moon">Moon</option><option value="mars">Mars</option>
+          <option value="jupiter">Jupiter</option><option value="saturn" selected>Saturn</option><option value="uranus">Uranus</option>
+          <option value="neptune">Neptune</option><option value="pluto">Pluto</option>
+        </select>
+      </label>
+      <label>Spin speed <input type="number" id="plspeed" min="0.1" max="10" step="0.1" value="1"></label>
+      <label class="check"><input type="checkbox" id="pllabel" checked> Show name</label>
+    </div>
+    <div class="buttons"><button type="submit">Show planet</button></div>
+  </form>
+
+  <h2>Pokémon</h2>
+  <form id="pkf">
+    <div class="row">
+      <label>Name or number
+        <input type="text" id="pkname" list="pklist" placeholder="pikachu or 25" autocomplete="off"
+          style="font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px;">
+        <datalist id="pklist"></datalist>
+      </label>
+      <label class="check"><input type="checkbox" id="pkshiny"> Shiny ✨</label>
+      <label class="check"><input type="checkbox" id="pklabel" checked> Show name</label>
+    </div>
+    <div class="buttons">
+      <button type="submit">Show Pokémon</button>
+      <button type="button" id="pkrandom">Random (new one every 10s)</button>
+    </div>
+  </form>
+
+  <h2>Solar system</h2>
+  <form id="sf">
+    <p class="hint" style="margin:0">Every planet where it is right now. Directions are exact; distances are squeezed to fit.</p>
+    <div class="row">
+      <label>Time
+        <select id="sspeed">
+          <option value="0">Now (live)</option>
+          <option value="1">Time-lapse: 1 day/s</option>
+          <option value="7">Time-lapse: 1 week/s</option>
+          <option value="30">Time-lapse: 1 month/s</option>
+          <option value="365">Time-lapse: 1 year/s</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="slabel" checked> Name each planet in turn</label>
+    </div>
+    <div class="buttons"><button type="submit">Show solar system</button></div>
+  </form>
+
+  <h2>Minecraft server</h2>
+  <form id="mcf">
+    <div class="row">
+      <label>Address
+        <input type="text" id="mcaddr" placeholder="mc.hypixel.net or host:25565" autocomplete="off" required
+          style="font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px;">
+      </label>
+      <label>Picture
+        <select id="mcicon"><option value="grass">Grass block</option><option value="server">Server's icon</option></select>
+      </label>
+      <label>Update
+        <select id="mcrefresh">
+          <option value="2">Every 2 s</option><option value="5" selected>Every 5 s</option>
+          <option value="10">Every 10 s</option><option value="30">Every 30 s</option>
+        </select>
+      </label>
+    </div>
+    <div class="buttons"><button type="submit">Show server</button></div>
+    <p class="hint" id="mcstatus" style="margin:0"></p>
+  </form>
+
+  <h2>Starfront roofs</h2>
+  <form id="sff">
+    <div class="row">
+      <label>Building
+        <select id="sfbuilding"><option value="0">All (majority)</option></select>
+      </label>
+      <label>Update
+        <select id="sfrefresh">
+          <option value="5">Every 5 s</option><option value="15" selected>Every 15 s</option>
+          <option value="30">Every 30 s</option><option value="60">Every minute</option>
+        </select>
+      </label>
+    </div>
+    <div class="buttons"><button type="submit">Show roof status</button></div>
+    <p class="hint" id="sfstatus" style="margin:0"></p>
+  </form>
+
+  <h2>Neo Tokyo</h2>
+  <form id="btf">
+    <div class="row">
+      <label>$BYTES price update
+        <select id="btrefresh">
+          <option value="10">Every 10 s</option><option value="30" selected>Every 30 s</option>
+          <option value="60">Every minute</option><option value="300">Every 5 min</option>
+        </select>
+      </label>
+    </div>
+    <div class="buttons"><button type="submit">Show $BYTES price</button></div>
+    <p class="hint" id="btstatus" style="margin:0"></p>
+  </form>
+  <form id="ctf" style="margin-top: 12px">
+    <div class="row">
+      <label>Citizen number
+        <input type="number" id="ctid" min="1" step="1" placeholder="2648" style="font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px;">
+      </label>
+      <label>Season
+        <select id="ctseason"><option value="1">Season 1</option><option value="2">Season 2</option><option value="0">Either (random only)</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="ctzoom" checked> Zoom in on the face</label>
+      <label class="check"><input type="checkbox" id="ctlabel" checked> Show number</label>
+    </div>
+    <div class="buttons">
+      <button type="submit">Show Citizen</button>
+      <button type="button" id="ctrandom">Random (new one every 20s)</button>
+    </div>
+    <p class="hint" id="ctstatus" style="margin:0"></p>
+  </form>
+
+  <h2>Moon phase</h2>
+  <form id="mf">
+    <label class="check"><input type="checkbox" id="msouth"> Southern hemisphere (waxing Moon lit on the left)</label>
+    <div class="buttons"><button type="submit">Show moon phase</button></div>
+  </form>
+
+  <h2>Northern lights</h2>
+  <form id="auf">
+    <p class="hint" style="margin:0">Rippling curtains of red, green and blue aurora over dark mountains and pines, mirrored in a lake.</p>
+    <div class="row">
+      <label>Speed <input type="number" id="auspeed" min="0.1" max="10" step="0.1" value="1"></label>
+    </div>
+    <div class="buttons"><button type="submit">Show northern lights</button></div>
+  </form>
+
+  <h2>Aquarium</h2>
+  <form id="aqf">
+    <p class="hint" style="margin:0">A live reef tank: two clownfish around their anemone, two blue tangs and a betta, over sand and rocks with swaying seaweed, bubbles and sunlight.</p>
+    <div class="buttons"><button type="submit">Show aquarium</button></div>
+  </form>
+
+  <h2>Fractals</h2>
+  <form id="frf">
+    <p class="hint" style="margin:0">Dives into the Mandelbrot set and back out, and Julia sets that melt from one shape into the next, in cycling rainbow colours.</p>
+    <div class="row">
+      <label>Show
+        <select id="frset">
+          <option value="both">Both, taking turns</option>
+          <option value="mandelbrot">Mandelbrot zooms</option>
+          <option value="julia">Julia morphs</option>
+          <option value="burning_ship">Burning Ship zooms</option>
+        </select>
+      </label>
+      <label>Speed <input type="number" id="frspeed" min="0.1" max="10" step="0.1" value="1"></label>
+    </div>
+    <div class="buttons"><button type="submit">Show fractals</button></div>
+  </form>
+
+  <h2>Rotation</h2>
+  <form id="rf">
+    <p class="hint" style="margin:0">Takes turns showing the ticked views, using each one's settings from its section above.</p>
+    <div id="rotitems"></div>
+    <div class="buttons"><button type="submit">Start rotation</button></div>
+  </form>
+
+  <h2>Connect 4</h2>
+  <section id="c4">
+    <div class="row">
+      <label>Opponent
+        <select id="c4mode"><option value="cpu">Computer</option><option value="2p">Two players</option></select>
+      </label>
+      <label>Difficulty
+        <select id="c4diff"><option>easy</option><option selected>normal</option><option>hard</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="c4cpufirst"> Computer goes first</label>
+    </div>
+    <div class="buttons"><button type="button" id="c4new" style="background:var(--accent);color:#fff;font-weight:600">New game</button></div>
+    <div id="c4status"></div>
+    <div id="c4board" aria-label="Board: click a column to drop a disc"></div>
+    <p class="hint">Click a column, or use ← → and Enter / Space / ↓.</p>
+  </section>
+
+  <h2>Bluetooth controllers</h2>
+  <section id="controllers">
+    <p class="hint">Put a Switch or Xbox controller in pairing mode, then scan and select it below. Previously paired controllers reconnect automatically.</p>
+    <div class="buttons"><button type="button" id="btscan">Scan for controllers</button></div>
+    <div id="btcontrollers"><p class="hint">Checking Bluetooth…</p></div>
+  </section>
+
+  <h2>Software update</h2>
+  <section id="upd">
+    <p class="hint" id="updstatus">Checking…</p>
+    <div class="buttons"><button type="button" id="updnow" disabled>Update now</button></div>
+    <p class="hint" style="margin:0">The panel checks for a new version every 15 minutes by itself. Update now checks straight away; with a new version, the panel restarts and comes back showing what it showed before.</p>
+  </section>
+</main>
+<script src="js/core.js"></script>
+<script src="js/forms.js"></script>
+<script src="js/picture.js"></script>
+<script src="js/text.js"></script>
+<script src="js/paint.js"></script>
+<script src="js/displays.js"></script>
+<script src="js/update.js"></script>
+<script src="js/components.js"></script>
+<script src="js/gallery.js"></script>
+<script src="js/rotation.js"></script>
+<script src="js/scenes.js"></script>
+<script src="js/controllers.js"></script>
+<script src="js/connect4.js"></script>
+<script src="js/init.js"></script>
+</body>
+</html>

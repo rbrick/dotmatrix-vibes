@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"dotmatrix/matrix"
@@ -37,6 +38,8 @@ type Source struct {
 	BaseURL  string // default DefaultBaseURL
 	CacheDir string // "" disables caching
 	Client   *http.Client
+
+	downloading sync.Mutex // one download at a time, to go easy on Commons
 }
 
 // DefaultSource downloads from Wikimedia Commons and caches the 64×32
@@ -72,7 +75,9 @@ func (s *Source) Canvas(ctx context.Context, p Painting) (*matrix.Canvas, error)
 			}
 		}
 	}
+	s.downloading.Lock()
 	img, err := s.download(ctx, p.File)
+	s.downloading.Unlock()
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p.Title, err)
 	}

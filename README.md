@@ -50,6 +50,8 @@ cd go && go run ./cmd/matrixd            # http://127.0.0.1:8080 has a control p
 go run ./cmd/matrixd -addr :8080         # reachable from other machines on the network (no auth!)
 ```
 
+The control page is `go/cmd/matrixd/web`, embedded in `matrixd`: `index.html`, `style.css`, and a script per feature in `web/js` (`core.js` has the shared helpers, tabs and live preview; `init.js` runs last). They are plain scripts with no build step, loaded in order. `web/js/components.js` is a small components library: `ui.number`, `ui.select`, `ui.check`, `ui.button`, `ui.row`, `ui.pictureItem` and others each return a styled element, so a section is built from a few calls. The Art gallery section is built with it, and other sections can move to it as they change. Page files are served with `Cache-Control: no-cache`, so a reload always picks up an update.
+
 ```bash
 curl -d 'Hello world' -H 'Content-Type: text/plain' localhost:8080/api/text
 curl -d '{"text":"HI\nTHERE","color":"#ff8000","scroll":"never"}' localhost:8080/api/text
@@ -224,9 +226,11 @@ curl -d '{"filter":"impressionism"}' localhost:8080/api/gallery                 
 curl -d '{"paintings":["The Starry Night","Aurora Borealis"]}' localhost:8080/api/gallery   # just these
 curl -d '{"paint":60,"dwell":300,"shuffle":false,"label":false}' localhost:8080/api/gallery
 curl localhost:8080/api/gallery                                                 # the paintings
+curl -d '{"painting":"The Red Rigi"}' localhost:8080/api/gallery/show           # one painting, still, now
+curl -o rigi.png localhost:8080/api/gallery/30/picture.png                      # a painting as the panel shows it
 ```
 
-`paintings` picks paintings by title (any case); leave it out for all of them. `filter` keeps the paintings whose artist or movement contains it, ignoring case and accents, and applies to a `paintings` list too. The movements are Impressionism, Post-Impressionism, Ukiyo-e, Romanticism, Hudson River School and Northern Renaissance. `paint` is the seconds spent painting each picture (1–600), and `dwell` is the seconds per painting, painting included (at least `paint` + 5). The reply's `paintingShown` names the painting on the panel. On the control page it's **Art gallery**, on the Paint tab. Tick the paintings you want under **Paintings** (grouped by artist, with All and None), or use the **Choose** menu to tick a movement or an artist. If every painting is ticked, the page sends no list, so paintings added later are included too. In a rotation, give it a turn of `dwell` seconds to show one painting per turn. The controller's Displays menu has **ART GALLERY**. The list of paintings and their crops is `go/gallery/paintings.go`.
+`paintings` picks paintings by title (any case); leave it out for all of them. `filter` keeps the paintings whose artist or movement contains it, ignoring case and accents, and applies to a `paintings` list too. The movements are Impressionism, Post-Impressionism, Ukiyo-e, Romanticism, Hudson River School and Northern Renaissance. `paint` is the seconds spent painting each picture (1–600), and `dwell` is the seconds per painting, painting included (at least `paint` + 5). The reply's `paintingShown` names the painting on the panel. On the control page it's **Art gallery**, on the Paint tab. Under **Paintings**, each painting is listed with its picture as the panel shows it (grouped by artist, with All and None). Tick the ones the slideshow should include, or use the **Choose** menu to tick a movement or an artist. Each painting's **Show** button puts it on the panel straight away, held still (no brushstrokes), and it's kept like an uploaded picture. If every painting is ticked, the page sends no list, so paintings added later are included too. In a rotation, give it a turn of `dwell` seconds to show one painting per turn. The controller's Displays menu has **ART GALLERY**. The list of paintings and their crops is `go/gallery/paintings.go`.
 
 ### Northern lights
 
