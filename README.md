@@ -221,11 +221,12 @@ A slideshow of 31 famous landscapes, mostly Impressionist, from the [Google Art 
 curl -d '{}' localhost:8080/api/gallery                                        # shuffled, 30 s painting, 90 s each
 curl -d '{"filter":"monet"}' localhost:8080/api/gallery                         # only Monet
 curl -d '{"filter":"impressionism"}' localhost:8080/api/gallery                 # Impressionism and Post-Impressionism
+curl -d '{"paintings":["The Starry Night","Aurora Borealis"]}' localhost:8080/api/gallery   # just these
 curl -d '{"paint":60,"dwell":300,"shuffle":false,"label":false}' localhost:8080/api/gallery
 curl localhost:8080/api/gallery                                                 # the paintings
 ```
 
-`filter` keeps the paintings whose artist or movement contains it, ignoring case and accents. The movements are Impressionism, Post-Impressionism, Ukiyo-e, Romanticism, Hudson River School and Northern Renaissance. `paint` is the seconds spent painting each picture (1–600), and `dwell` is the seconds per painting, painting included (at least `paint` + 5). The reply's `paintingShown` names the painting on the panel. On the control page it's **Art gallery**, on the Paint tab, with a **Show** menu of movements and artists. In a rotation, give it a turn of `dwell` seconds to show one painting per turn. The controller's Displays menu has **ART GALLERY**. The list of paintings and their crops is `go/gallery/paintings.go`.
+`paintings` picks paintings by title (any case); leave it out for all of them. `filter` keeps the paintings whose artist or movement contains it, ignoring case and accents, and applies to a `paintings` list too. The movements are Impressionism, Post-Impressionism, Ukiyo-e, Romanticism, Hudson River School and Northern Renaissance. `paint` is the seconds spent painting each picture (1–600), and `dwell` is the seconds per painting, painting included (at least `paint` + 5). The reply's `paintingShown` names the painting on the panel. On the control page it's **Art gallery**, on the Paint tab. Tick the paintings you want under **Paintings** (grouped by artist, with All and None), or use the **Choose** menu to tick a movement or an artist. If every painting is ticked, the page sends no list, so paintings added later are included too. In a rotation, give it a turn of `dwell` seconds to show one painting per turn. The controller's Displays menu has **ART GALLERY**. The list of paintings and their crops is `go/gallery/paintings.go`.
 
 ### Northern lights
 

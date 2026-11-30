@@ -74,7 +74,8 @@
 //	                      scans on Wikimedia Commons, downloaded once, then cached),
 //	                      each painted for paint seconds and shown for dwell seconds,
 //	                      with its title, artist and year scrolled along the bottom;
-//	                      filter keeps those whose artist or movement contains it
+//	                      filter keeps those whose artist or movement contains it,
+//	                      and "paintings":["The Starry Night",...] picks them by title
 //	GET  /api/gallery     the paintings: [{"title":"The Starry Night","artist":...}, ...]
 //	POST /api/rotation    {"items":[{"mode":"prayer","prayer":{...},"seconds":180},
 //	                                {"mode":"planet","planet":{...},"seconds":20},

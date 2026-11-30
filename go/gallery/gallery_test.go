@@ -178,6 +178,22 @@ func TestFilter(t *testing.T) {
 	}
 }
 
+func TestChoosePaintings(t *testing.T) {
+	var n atomic.Int32
+	src := &Source{BaseURL: server(t, &n).URL}
+	paintings := []Painting{painting("r.jpg"), painting("g.jpg"), painting("b.jpg")}
+	s, err := newScene(context.Background(), src, paintings, Options{Paintings: []string{"G.JPG", " b.jpg"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.paintings) != 2 || s.paintings[0].File != "g.jpg" || s.paintings[1].File != "b.jpg" {
+		t.Errorf("chose %v", s.paintings)
+	}
+	if _, err := newScene(context.Background(), src, paintings, Options{Paintings: []string{"Mona Lisa"}}); !errors.Is(err, ErrBadOptions) {
+		t.Errorf("an unknown title: %v", err)
+	}
+}
+
 func TestCaptionsUseTheSmallFont(t *testing.T) {
 	for _, p := range Paintings {
 		for _, r := range p.Caption {

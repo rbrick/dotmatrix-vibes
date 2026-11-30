@@ -21,6 +21,9 @@ type Options struct {
 	Shuffle bool          // a random order (each painting once per round) instead of the list's
 	Label   bool          // after painting, scroll the title, artist and year along the bottom
 	Filter  string        // only paintings whose artist or movement contains this (any case); "" is all
+	// Paintings, if not empty, are the titles of the paintings to show
+	// (any case); the filter applies to them too.
+	Paintings []string
 }
 
 // Matches reports whether a painting is one a filter picks: its artist or
@@ -95,14 +98,26 @@ func newScene(ctx context.Context, src *Source, paintings []Painting, opts Optio
 	if min := time.Duration(opts.Paint*float64(time.Second)) + 5*time.Second; opts.Dwell < min {
 		return nil, fmt.Errorf("%w: dwell must be at least %g seconds (painting time + 5)", ErrBadOptions, min.Seconds())
 	}
+	picked := map[string]bool{}
+	for _, title := range opts.Paintings {
+		key := fold(strings.TrimSpace(title))
+		found := false
+		for _, p := range paintings {
+			found = found || fold(p.Title) == key
+		}
+		if !found {
+			return nil, fmt.Errorf("%w: no painting called %q", ErrBadOptions, title)
+		}
+		picked[key] = true
+	}
 	var chosen []Painting
 	for _, p := range paintings {
-		if p.Matches(opts.Filter) {
+		if p.Matches(opts.Filter) && (len(picked) == 0 || picked[fold(p.Title)]) {
 			chosen = append(chosen, p)
 		}
 	}
 	if len(chosen) == 0 {
-		return nil, fmt.Errorf("%w: no painting's artist or movement matches %q", ErrBadOptions, opts.Filter)
+		return nil, fmt.Errorf("%w: none of the chosen paintings' artists or movements match %q", ErrBadOptions, opts.Filter)
 	}
 	s := &Scene{Options: opts, src: src, paintings: chosen}
 	s.newRound(-1)

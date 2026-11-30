@@ -53,6 +53,8 @@ type galleryRequest struct {
 	Shuffle bool    `json:"shuffle"`
 	Label   bool    `json:"label"`
 	Filter  string  `json:"filter,omitempty"` // an artist or movement, e.g. "monet" or "impressionism"; "" is all
+	// Paintings are the titles to show, e.g. ["The Starry Night"]; empty is all.
+	Paintings []string `json:"paintings,omitempty"`
 }
 
 // UnmarshalJSON shuffles and shows captions unless told not to.
@@ -71,7 +73,7 @@ func (r galleryRequest) scene() (*gallery.Scene, error) {
 	defer cancel()
 	return gallery.New(ctx, gallerySource, gallery.Options{
 		Paint: r.Paint, Dwell: time.Duration(r.Dwell * float64(time.Second)), Shuffle: r.Shuffle, Label: r.Label,
-		Filter: r.Filter,
+		Filter: r.Filter, Paintings: r.Paintings,
 	})
 }
 
@@ -311,6 +313,7 @@ func specOf(scene matrix.Scene) (sceneSpec, bool) {
 	case *gallery.Scene:
 		return sceneSpec{Mode: "gallery", Gallery: &galleryRequest{
 			Paint: sc.Paint, Dwell: sc.Dwell.Seconds(), Shuffle: sc.Shuffle, Label: sc.Label, Filter: sc.Filter,
+			Paintings: sc.Options.Paintings,
 		}}, true
 	}
 	return sceneSpec{}, false

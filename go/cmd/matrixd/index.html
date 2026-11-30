@@ -199,7 +199,7 @@
   <form id="gaf">
     <p class="hint" style="margin:0">Famous landscapes, mostly Impressionist, from the Google Art Project (public-domain scans on Wikimedia Commons), each painted on the panel brushstroke by brushstroke, then held. Each is downloaded the first time it's shown.</p>
     <div class="row">
-      <label>Show <select id="gafilter"><option value="">All landscapes</option></select></label>
+      <label>Choose <select id="gafilter"><option value="">All landscapes</option><option value="custom" hidden>Your choice</option></select></label>
       <label>Painting time <input type="number" id="gapaint" min="1" max="600" step="1" value="30" aria-label="Painting time in seconds"> s</label>
       <label>Each painting for <input type="number" id="gadwell" min="6" max="3600" step="1" value="90" aria-label="Seconds per painting"> s</label>
       <label class="check"><input type="checkbox" id="gashuffle" checked> Shuffle</label>
@@ -207,7 +207,10 @@
     </div>
     <div class="buttons"><button type="submit">Show gallery</button></div>
     <p class="hint" id="gastatus" style="margin:0"></p>
-    <details><summary class="hint">The paintings</summary><ul id="galist" class="hint"></ul></details>
+    <details id="gapick"><summary class="hint" id="gacount">Paintings</summary>
+      <div class="buttons"><button type="button" id="gaall">All</button><button type="button" id="ganone">None</button></div>
+      <div id="galist" class="hint"></div>
+    </details>
   </form>
 
   <h2>Location</h2>
@@ -1258,10 +1261,33 @@ $("mf").addEventListener("submit", e => {
   if (!$("upd").closest(".tab-panel").hidden) check();
 })();
 $("aqf").addEventListener("submit", e => { e.preventDefault(); call("/api/aquarium", {}); });
+// The chosen paintings: their titles, or undefined when all are ticked, so
+// paintings added later are shown too.
+const galleryChoice = () => {
+  const boxes = [...document.querySelectorAll("#galist input")];
+  if (!boxes.length || boxes.every(b => b.checked)) return undefined;
+  return boxes.filter(b => b.checked).map(b => b.value);
+};
 const gallerySpec = () => ({ paint: Number($("gapaint").value) || 30, dwell: Number($("gadwell").value) || 90,
-  shuffle: $("gashuffle").checked, label: $("galabel").checked, filter: $("gafilter").value });
+  shuffle: $("gashuffle").checked, label: $("galabel").checked, paintings: galleryChoice() });
+function galleryCount() {
+  const boxes = [...document.querySelectorAll("#galist input")], n = boxes.filter(b => b.checked).length;
+  $("gacount").textContent = `Paintings: ${n === boxes.length ? "all" : n} of ${boxes.length} chosen`;
+}
+// Tick the paintings a saved gallery shows: its titles, or its filter's matches.
+function galleryTick(titles, filter) {
+  const f = (filter || "").toLowerCase();
+  for (const b of document.querySelectorAll("#galist input"))
+    b.checked = titles ? titles.some(t => t.toLowerCase() === b.value.toLowerCase()) : b.dataset.match.includes(f);
+  $("gafilter").value = titles ? "custom" : (filter || "");
+  galleryCount();
+}
+$("gaall").addEventListener("click", () => galleryTick(undefined, ""));
+$("ganone").addEventListener("click", () => galleryTick([], ""));
+$("gafilter").addEventListener("change", () => { if ($("gafilter").value !== "custom") galleryTick(undefined, $("gafilter").value); });
 $("gaf").addEventListener("submit", async e => {
   e.preventDefault();
+  if (galleryChoice()?.length === 0) { alert("Choose at least one painting."); return; }
   $("gastatus").textContent = "Loading… (the first time, a painting takes a few seconds to download)";
   await call("/api/gallery", gallerySpec());
 });
@@ -1281,16 +1307,28 @@ fetch("/api/gallery").then(r => r.json()).then(list => {
   for (const a of [...new Set(list.map(p => p.artist))]) add(artists, a, a);
   $("gafilter").append(movements, artists);
   $("gafilter").options[0].textContent = `All landscapes (${list.length})`;
-  if ($("gafilter").dataset.want !== undefined) $("gafilter").value = $("gafilter").dataset.want;
+  // A checklist of the paintings, grouped by artist.
+  let artist;
   for (const p of list) {
-    const li = document.createElement("li");
-    const a = document.createElement("a");
+    if (p.artist !== artist) {
+      artist = p.artist;
+      const h = document.createElement("p");
+      h.textContent = artist; h.style.margin = "10px 0 2px"; h.style.fontWeight = "600";
+      $("galist").append(h);
+    }
+    const label = document.createElement("label"), box = document.createElement("input"), a = document.createElement("a");
+    label.className = "check"; label.style.display = "flex";
+    box.type = "checkbox"; box.value = p.title; box.checked = true;
+    box.dataset.match = (p.artist + " " + p.movement).toLowerCase();
+    box.addEventListener("change", () => { $("gafilter").value = "custom"; galleryCount(); });
     a.href = "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(p.file.replaceAll(" ", "_"));
     a.target = "_blank"; a.rel = "noopener";
     a.textContent = p.title;
-    li.append(a, `, ${p.artist}, ${p.year}`);
-    $("galist").append(li);
+    label.append(box, " ", a, `, ${p.year}`);
+    $("galist").append(label);
   }
+  const want = $("galist").dataset.want;
+  if (want) { const w = JSON.parse(want); galleryTick(w.paintings, w.filter); } else galleryCount();
 });
 $("auf").addEventListener("submit", e => {
   e.preventDefault();
@@ -1402,7 +1440,9 @@ function loadSpec(s) {
   if (s.gallery) {
     $("gapaint").value = String(s.gallery.paint || 30); $("gadwell").value = String(s.gallery.dwell || 90);
     $("gashuffle").checked = s.gallery.shuffle; $("galabel").checked = s.gallery.label;
-    $("gafilter").dataset.want = s.gallery.filter || ""; $("gafilter").value = s.gallery.filter || "";
+    const want = { paintings: s.gallery.paintings, filter: s.gallery.filter };
+    if (document.querySelector("#galist input")) galleryTick(want.paintings, want.filter);
+    else $("galist").dataset.want = JSON.stringify(want);
   }
   if (s.aurora) $("auspeed").value = String(s.aurora.speed || 1);
   if (s.fractal) { $("frset").value = s.fractal.set || "both"; $("frspeed").value = String(s.fractal.speed || 1); }
