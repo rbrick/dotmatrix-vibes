@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image/color"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,6 +20,21 @@ type Options struct {
 	Dwell   time.Duration // time per painting, painting included; default 90s, at least Paint+5s
 	Shuffle bool          // a random order (each painting once per round) instead of the list's
 	Label   bool          // after painting, scroll the title, artist and year along the bottom
+	Filter  string        // only paintings whose artist or movement contains this (any case); "" is all
+}
+
+// Matches reports whether a painting is one a filter picks: its artist or
+// movement contains the filter, ignoring case and accents. So "monet" is
+// Monet's, "impressionism" is Impressionist and Post-Impressionist, and ""
+// is every painting.
+func (p Painting) Matches(filter string) bool {
+	f := fold(strings.TrimSpace(filter))
+	return f == "" || strings.Contains(fold(p.Artist), f) || strings.Contains(fold(p.Movement), f)
+}
+
+// fold lowercases s and drops the accents used in the artists' names.
+func fold(s string) string {
+	return strings.NewReplacer("é", "e", "É", "e", "è", "e", "ü", "u").Replace(strings.ToLower(s))
 }
 
 // ErrBadOptions means the options were out of range.
@@ -79,7 +95,16 @@ func newScene(ctx context.Context, src *Source, paintings []Painting, opts Optio
 	if min := time.Duration(opts.Paint*float64(time.Second)) + 5*time.Second; opts.Dwell < min {
 		return nil, fmt.Errorf("%w: dwell must be at least %g seconds (painting time + 5)", ErrBadOptions, min.Seconds())
 	}
-	s := &Scene{Options: opts, src: src, paintings: paintings}
+	var chosen []Painting
+	for _, p := range paintings {
+		if p.Matches(opts.Filter) {
+			chosen = append(chosen, p)
+		}
+	}
+	if len(chosen) == 0 {
+		return nil, fmt.Errorf("%w: no painting's artist or movement matches %q", ErrBadOptions, opts.Filter)
+	}
+	s := &Scene{Options: opts, src: src, paintings: chosen}
 	s.newRound(-1)
 	first, err := s.load(ctx, 0)
 	if err != nil {

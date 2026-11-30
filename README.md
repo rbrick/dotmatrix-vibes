@@ -215,15 +215,17 @@ curl -X POST localhost:8080/api/aquarium
 
 ### Art gallery
 
-A slideshow of famous paintings from the [Google Art Project](https://commons.wikimedia.org/wiki/Category:Google_Art_Project): the public-domain, gallery-quality scans Google released on Wikimedia Commons. Each painting is painted on the panel brushstroke by brushstroke (like **Watch it painted**), held, and then the next one is painted. With `"label"`, its title, artist and year scroll along the bottom once it's finished. The 13 paintings (Van Gogh, Hokusai, Monet, Vermeer, Bruegel, Botticelli, Holbein, Seurat) each have a crop picked by eye from LED previews, so they read at 64×32. Paintings that were too dark or too busy at this size, like *The Night Watch*, were left out. Each one is downloaded from Commons the first time it's shown, then cached at panel size in `~/.cache/matrixd/gallery`. If a painting can't be downloaded, the gallery skips it.
+A slideshow of 30 famous landscapes, mostly Impressionist, from the [Google Art Project](https://commons.wikimedia.org/wiki/Category:Google_Art_Project): the public-domain, gallery-quality scans Google released on Wikimedia Commons. It includes Van Gogh, Monet, Manet, Pissarro, Sisley, Caillebotte, Seurat and Cézanne, plus other famous landscapes: Hokusai's *Great Wave* and *Red Fuji*, Turner, Bruegel's *Hunters in the Snow*, and Ippolito Caffi's *Eclipse of the Sun in Venice*, the one painting not from the Google Art Project. Each painting is painted on the panel brushstroke by brushstroke (like **Watch it painted**), held, and then the next one is painted. With `"label"`, its title, artist and year scroll along the bottom once it's finished. Each painting has a crop picked by eye from LED previews, so it reads at 64×32. Paintings that were too dark or too faint at this size, like *Starry Night over the Rhône*, were left out. Each one is downloaded from Commons the first time it's shown, then cached at panel size in `~/.cache/matrixd/gallery`. If a painting can't be downloaded, the gallery skips it.
 
 ```bash
 curl -d '{}' localhost:8080/api/gallery                                        # shuffled, 30 s painting, 90 s each
+curl -d '{"filter":"monet"}' localhost:8080/api/gallery                         # only Monet
+curl -d '{"filter":"impressionism"}' localhost:8080/api/gallery                 # Impressionism and Post-Impressionism
 curl -d '{"paint":60,"dwell":300,"shuffle":false,"label":false}' localhost:8080/api/gallery
 curl localhost:8080/api/gallery                                                 # the paintings
 ```
 
-`paint` is the seconds spent painting each picture (1–600), and `dwell` is the seconds per painting, painting included (at least `paint` + 5). The reply's `paintingShown` names the painting on the panel. On the control page it's **Art gallery**, on the Paint tab. In a rotation, give it a turn of `dwell` seconds to show one painting per turn. The controller's Displays menu has **ART GALLERY**. The list of paintings and their crops is `go/gallery/paintings.go`.
+`filter` keeps the paintings whose artist or movement contains it, ignoring case and accents. The movements are Impressionism, Post-Impressionism, Ukiyo-e, Romanticism and Northern Renaissance. `paint` is the seconds spent painting each picture (1–600), and `dwell` is the seconds per painting, painting included (at least `paint` + 5). The reply's `paintingShown` names the painting on the panel. On the control page it's **Art gallery**, on the Paint tab, with a **Show** menu of movements and artists. In a rotation, give it a turn of `dwell` seconds to show one painting per turn. The controller's Displays menu has **ART GALLERY**. The list of paintings and their crops is `go/gallery/paintings.go`.
 
 ### Northern lights
 

@@ -197,8 +197,9 @@
 
   <h2>Art gallery</h2>
   <form id="gaf">
-    <p class="hint" style="margin:0">Famous paintings from the Google Art Project (public-domain scans on Wikimedia Commons), each painted on the panel brushstroke by brushstroke, then held. Each is downloaded the first time it's shown.</p>
+    <p class="hint" style="margin:0">Famous landscapes, mostly Impressionist, from the Google Art Project (public-domain scans on Wikimedia Commons), each painted on the panel brushstroke by brushstroke, then held. Each is downloaded the first time it's shown.</p>
     <div class="row">
+      <label>Show <select id="gafilter"><option value="">All landscapes</option></select></label>
       <label>Painting time <input type="number" id="gapaint" min="1" max="600" step="1" value="30" aria-label="Painting time in seconds"> s</label>
       <label>Each painting for <input type="number" id="gadwell" min="6" max="3600" step="1" value="90" aria-label="Seconds per painting"> s</label>
       <label class="check"><input type="checkbox" id="gashuffle" checked> Shuffle</label>
@@ -1258,13 +1259,29 @@ $("mf").addEventListener("submit", e => {
 })();
 $("aqf").addEventListener("submit", e => { e.preventDefault(); call("/api/aquarium", {}); });
 const gallerySpec = () => ({ paint: Number($("gapaint").value) || 30, dwell: Number($("gadwell").value) || 90,
-  shuffle: $("gashuffle").checked, label: $("galabel").checked });
+  shuffle: $("gashuffle").checked, label: $("galabel").checked, filter: $("gafilter").value });
 $("gaf").addEventListener("submit", async e => {
   e.preventDefault();
   $("gastatus").textContent = "Loading… (the first time, a painting takes a few seconds to download)";
   await call("/api/gallery", gallerySpec());
 });
 fetch("/api/gallery").then(r => r.json()).then(list => {
+  // Filters: each movement and each artist.
+  const count = f => list.filter(p => (p.artist + " " + p.movement).toLowerCase().includes(f.toLowerCase())).length;
+  const add = (group, value, label) => {
+    const o = document.createElement("option");
+    o.value = value; o.textContent = `${label} (${count(value)})`;
+    group.append(o);
+  };
+  const movements = document.createElement("optgroup"), artists = document.createElement("optgroup");
+  movements.label = "Movement"; artists.label = "Artist";
+  // "Impressionism" also matches Post-Impressionism (the filter is "contains").
+  for (const m of [...new Set(list.map(p => p.movement))])
+    add(movements, m, m === "Impressionism" ? "Impressionism and Post-Impressionism" : m);
+  for (const a of [...new Set(list.map(p => p.artist))]) add(artists, a, a);
+  $("gafilter").append(movements, artists);
+  $("gafilter").options[0].textContent = `All landscapes (${list.length})`;
+  if ($("gafilter").dataset.want !== undefined) $("gafilter").value = $("gafilter").dataset.want;
   for (const p of list) {
     const li = document.createElement("li");
     const a = document.createElement("a");
@@ -1385,6 +1402,7 @@ function loadSpec(s) {
   if (s.gallery) {
     $("gapaint").value = String(s.gallery.paint || 30); $("gadwell").value = String(s.gallery.dwell || 90);
     $("gashuffle").checked = s.gallery.shuffle; $("galabel").checked = s.gallery.label;
+    $("gafilter").dataset.want = s.gallery.filter || ""; $("gafilter").value = s.gallery.filter || "";
   }
   if (s.aurora) $("auspeed").value = String(s.aurora.speed || 1);
   if (s.fractal) { $("frset").value = s.fractal.set || "both"; $("frspeed").value = String(s.fractal.speed || 1); }

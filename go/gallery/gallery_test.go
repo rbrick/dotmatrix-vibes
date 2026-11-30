@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"context"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -147,6 +148,33 @@ func TestOptionsChecked(t *testing.T) {
 	}
 	if _, err := newScene(context.Background(), src, []Painting{painting("x.jpg")}, Options{}); err == nil {
 		t.Error("no painting that loads should fail")
+	}
+}
+
+func TestFilter(t *testing.T) {
+	count := func(f string) (n int) {
+		for _, p := range Paintings {
+			if p.Matches(f) {
+				n++
+			}
+		}
+		return n
+	}
+	all := len(Paintings)
+	if count("") != all || count("  ") != all {
+		t.Error("an empty filter should match everything")
+	}
+	monet, impressionism := count("MONET"), count("impressionism")
+	if monet == 0 || impressionism <= monet || impressionism >= all {
+		t.Errorf("monet %d, impressionism %d of %d", monet, impressionism, all)
+	}
+	if count("manet") != 1 || count("cezanne") != 1 || count("van gogh") < 5 {
+		t.Errorf("manet %d, cezanne %d, van gogh %d", count("manet"), count("cezanne"), count("van gogh"))
+	}
+	var n atomic.Int32
+	src := &Source{BaseURL: server(t, &n).URL}
+	if _, err := newScene(context.Background(), src, []Painting{painting("r.jpg")}, Options{Filter: "picasso"}); !errors.Is(err, ErrBadOptions) {
+		t.Errorf("a filter matching nothing: %v", err)
 	}
 }
 

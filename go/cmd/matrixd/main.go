@@ -69,11 +69,12 @@
 //	POST /api/aquarium    {}
 //	                      a reef tank: clownfish round their anemone, blue tangs and
 //	                      a betta swimming over sand, seaweed and bubbles
-//	POST /api/gallery     {"paint":30,"dwell":90,"shuffle":true,"label":true}
-//	                      famous paintings from the Google Art Project (public-domain
+//	POST /api/gallery     {"paint":30,"dwell":90,"shuffle":true,"label":true,"filter":"monet"}
+//	                      famous landscapes, mostly Impressionist, from the Google Art Project (public-domain
 //	                      scans on Wikimedia Commons, downloaded once, then cached),
 //	                      each painted for paint seconds and shown for dwell seconds,
-//	                      with its title, artist and year scrolled along the bottom
+//	                      with its title, artist and year scrolled along the bottom;
+//	                      filter keeps those whose artist or movement contains it
 //	GET  /api/gallery     the paintings: [{"title":"The Starry Night","artist":...}, ...]
 //	POST /api/rotation    {"items":[{"mode":"prayer","prayer":{...},"seconds":180},
 //	                                {"mode":"planet","planet":{...},"seconds":20},
@@ -233,14 +234,15 @@ type stateResponse struct {
 
 // paintingNow is a painting in the gallery.
 type paintingNow struct {
-	Title  string `json:"title"`
-	Artist string `json:"artist"`
-	Year   string `json:"year"`
-	File   string `json:"file"` // on Wikimedia Commons
+	Title    string `json:"title"`
+	Artist   string `json:"artist"`
+	Year     string `json:"year"`
+	Movement string `json:"movement"`
+	File     string `json:"file"` // on Wikimedia Commons
 }
 
 func paintingNowOf(p gallery.Painting) *paintingNow {
-	return &paintingNow{p.Title, p.Artist, p.Year, p.File}
+	return &paintingNow{p.Title, p.Artist, p.Year, p.Movement, p.File}
 }
 
 // bytesPrice is the latest $BYTES price.
