@@ -8,6 +8,11 @@ Wants=network-online.target
 # rpi-rgb-led-matrix drops to the daemon user after setting up the GPIO.
 ExecStart=/usr/local/bin/matrixd -port pi -addr :8080 -state /var/lib/matrixd/state.json
 StateDirectory=matrixd
+# Downloads (paintings, Pokémon sprites, Citizens) are cached in /var/cache/matrixd.
+# Without HOME or XDG_CACHE_HOME a service has no cache directory, and every
+# picture would be downloaded again each time it's shown.
+CacheDirectory=matrixd
+Environment=XDG_CACHE_HOME=/var/cache
 Restart=on-failure
 RestartSec=5
 
