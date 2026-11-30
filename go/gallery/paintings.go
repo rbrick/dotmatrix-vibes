@@ -22,6 +22,7 @@ const (
 	ukiyoe            = "Ukiyo-e"
 	romanticism       = "Romanticism"
 	renaissance       = "Northern Renaissance"
+	hudsonRiver       = "Hudson River School"
 )
 
 // Paintings is the gallery, in the order it's shown when not shuffled:
@@ -181,6 +182,12 @@ var Paintings = []Painting{
 		File: "J. M. W. Turner - The Red Rigi - Google Art Project.jpg", Title: "The Red Rigi",
 		Artist: "J. M. W. Turner", Year: "1842", Movement: romanticism,
 		Caption: "THE RED RIGI - TURNER 1842", Crop: picture.Options{Top: 0.125, Width: 1},
+	},
+	{
+		// A night scene: lifted hard so the aurora shows on the LEDs.
+		File: "Frederic Edwin Church - Aurora Borealis - Google Art Project.jpg", Title: "Aurora Borealis",
+		Artist: "Frederic Edwin Church", Year: "1865", Movement: hudsonRiver,
+		Caption: "AURORA BOREALIS - CHURCH 1865", Crop: picture.Options{Top: 0.1, Width: 1, Gamma: 0.5, Saturation: 1.5},
 	},
 	{
 		File: "Pieter Bruegel the Elder - Hunters in the Snow (Winter) - Google Art Project.jpg", Title: "The Hunters in the Snow",
