@@ -25,6 +25,11 @@
   textarea, select, input[type=number] { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
   textarea { font-family: ui-monospace, monospace; resize: vertical; min-height: 80px; }
   .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
+  select { min-width: 0; max-width: 100%; }
+  .unit { display: flex; align-items: center; gap: 6px; color: var(--fg); }
+  .unit input { flex: 1; min-width: 0; }
+  #galist a { color: var(--fg); text-decoration-color: var(--line); text-underline-offset: 2px; }
+  #galist a:hover { text-decoration-color: currentColor; }
   input[type=color] { width: 100%; height: 38px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 2px; }
   .buttons { display: flex; gap: 8px; }
   button { font: inherit; border: 0; border-radius: 6px; padding: 9px 16px; cursor: pointer; }
@@ -198,10 +203,10 @@
   <h2>Art gallery</h2>
   <form id="gaf">
     <p class="hint" style="margin:0">Famous landscapes, mostly Impressionist, from the Google Art Project (public-domain scans on Wikimedia Commons), each painted on the panel brushstroke by brushstroke, then held. Each is downloaded the first time it's shown.</p>
+    <label>Choose <select id="gafilter"><option value="">All landscapes</option><option value="custom" hidden>Your choice</option></select></label>
     <div class="row">
-      <label>Choose <select id="gafilter"><option value="">All landscapes</option><option value="custom" hidden>Your choice</option></select></label>
-      <label>Painting time <input type="number" id="gapaint" min="1" max="600" step="1" value="30" aria-label="Painting time in seconds"> s</label>
-      <label>Each painting for <input type="number" id="gadwell" min="6" max="3600" step="1" value="90" aria-label="Seconds per painting"> s</label>
+      <label>Painting time <span class="unit"><input type="number" id="gapaint" min="1" max="600" step="1" value="30" aria-label="Painting time in seconds"> s</span></label>
+      <label>Each painting for <span class="unit"><input type="number" id="gadwell" min="6" max="3600" step="1" value="90" aria-label="Seconds per painting"> s</span></label>
       <label class="check"><input type="checkbox" id="gashuffle" checked> Shuffle</label>
       <label class="check"><input type="checkbox" id="galabel" checked> Show title and artist</label>
     </div>
@@ -1324,7 +1329,9 @@ fetch("/api/gallery").then(r => r.json()).then(list => {
     a.href = "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(p.file.replaceAll(" ", "_"));
     a.target = "_blank"; a.rel = "noopener";
     a.textContent = p.title;
-    label.append(box, " ", a, `, ${p.year}`);
+    const text = document.createElement("span");
+    text.append(a, `, ${p.year}`);
+    label.append(box, text);
     $("galist").append(label);
   }
   const want = $("galist").dataset.want;
