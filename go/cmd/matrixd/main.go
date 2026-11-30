@@ -12,6 +12,8 @@
 //	POST /api/brightness  {"brightness":0-255}
 //	POST /api/clear
 //	GET  /api/state
+//	GET  /api/live        WebSocket: the panel's state and frames as they change, and
+//	                      paint strokes shared between pages (see live.go)
 //	GET  /api/frame/stream  server-sent events, one per new frame (up to 20 a
 //	                      second): "brightness,base64" where the base64 is 64×32
 //	                      RGB bytes, row by row from the top left, at the panel's
@@ -456,6 +458,7 @@ func main() {
 	registerMCP(mux, player, persist)
 	handlePaint(mux, player, persist)
 	handleUpdate(mux)
+	mux.HandleFunc("GET /api/live", newLiveHub(player, persist).serve)
 	handleGallery(mux, player, persist)
 	mux.HandleFunc("GET /api/emoji", func(w http.ResponseWriter, r *http.Request) {
 		type item struct {
@@ -1134,6 +1137,13 @@ func textFromRequest(req textRequest) (matrix.Text, error) {
 }
 
 func writeState(w http.ResponseWriter, p *matrix.Player) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(stateOf(p))
+}
+
+// stateOf is the panel's state as the API reports it (GET /api/state, and
+// pushed to /api/live).
+func stateOf(p *matrix.Player) stateResponse {
 	s := p.State()
 	resp := stateResponse{Connected: s.Connected, Port: s.Port, Error: s.Error, content: snapshot(p)}
 	resp.Image = nil // large and not useful to API clients
@@ -1151,8 +1161,7 @@ func writeState(w http.ResponseWriter, p *matrix.Player) {
 	case *gallery.Scene:
 		resp.Painting = paintingNowOf(sc.Current())
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(resp)
+	return resp
 }
 
 // noCache makes browsers check for a newer page on every load (embedded

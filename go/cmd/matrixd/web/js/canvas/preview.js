@@ -3,6 +3,8 @@
 // (overlay). The Preview component attaches it to its canvas; until then
 // whenReady() waits.
 
+import { live } from "../lib/live.js";
+
 let api = null, ready;
 const readyPromise = new Promise(ok => { ready = ok; });
 
@@ -20,7 +22,7 @@ function create(led, box) {
   const W = 64, H = 32, ctx = led.getContext("2d");
   const src = document.createElement("canvas"); src.width = W; src.height = H;
   const sctx = src.getContext("2d"), img = sctx.createImageData(W, H);
-  let frame = null, source = null, staleTimer, override = null, overlay = null, queued = false;
+  let frame = null, staleTimer, override = null, overlay = null, queued = false;
   function schedule() {
     if (queued) return;
     queued = true;
@@ -74,25 +76,15 @@ function create(led, box) {
       ctx.beginPath(); ctx.arc((x + 0.5) * pitch, (y + 0.5) * pitch, rad, 0, 2 * Math.PI); ctx.fill();
     }
   }
-  function connect() {
-    if (source) return;
-    source = new EventSource("/api/frame/stream");
-    source.onmessage = e => {
-      const comma = e.data.indexOf(",");
-      const bin = atob(e.data.slice(comma + 1)), rgb = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) rgb[i] = bin.charCodeAt(i);
-      frame = [Number(e.data.slice(0, comma)), rgb];
-      box.classList.remove("stale");
-      clearTimeout(staleTimer);
-      schedule();
-    };
-    // EventSource reconnects by itself; grey the picture out meanwhile.
-    source.onerror = () => { staleTimer = setTimeout(() => box.classList.add("stale"), 3000); };
-  }
-  function disconnect() { if (source) { source.close(); source = null; } }
-  document.addEventListener("visibilitychange", () => document.hidden ? disconnect() : connect());
+  // Frames come over the page's live connection; grey the picture out while it's down.
+  live.on("frame", (brightness, rgb) => {
+    frame = [brightness, rgb];
+    box.classList.remove("stale");
+    clearTimeout(staleTimer);
+    schedule();
+  });
+  live.on("close", () => { clearTimeout(staleTimer); staleTimer = setTimeout(() => box.classList.add("stale"), 3000); });
   new ResizeObserver(size).observe(led);
-  connect();
   return {
     canvas: led,
     latest: () => frame && frame[1], // 64×32 RGB at the panel's 16 levels

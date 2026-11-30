@@ -2,7 +2,8 @@
 // sections. Each section is a component in js/sections; the components they're
 // built from are in js/lib/ui.js.
 import { html, render, useEffect, useRef, useState } from "../vendor/preact-htm.js";
-import { call, setPanel, usePanel } from "./lib/api.js";
+import { call, usePanel } from "./lib/api.js";
+import "./lib/live.js";
 import { loadSpec } from "./lib/store.js";
 import { attach } from "./canvas/preview.js";
 import { Scenes, Text } from "./sections/display.js";
@@ -54,10 +55,9 @@ function App() {
   const [tab, setTab] = useState(names.includes(savedTab) ? savedTab : "Display");
   const open = name => { setTab(name); try { sessionStorage.setItem("matrix-tab", name); } catch {} };
   useEffect(() => {
-    // Fill the forms from what the panel shows, then keep its status fresh.
+    // Fill the forms from what the panel shows. After that, its state arrives
+    // over the live connection (js/lib/live.js) whenever it changes.
     call("/api/state").then(s => { loadSpec(s); if (!savedTab && s && s.mode === "weather") open("Weather"); });
-    const t = setInterval(() => fetch("/api/state").then(r => r.ok && r.json()).then(setPanel).catch(() => {}), 2000);
-    return () => clearInterval(t);
   }, []);
   const keys = e => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;

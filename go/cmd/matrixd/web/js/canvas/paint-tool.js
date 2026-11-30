@@ -1,15 +1,15 @@
 // Paint: draw on the live preview, sending each change to the panel. The
 // Paint section renders the controls (found by id here), then calls
 // setupPaint once; setActive(true) while the Paint tab is open.
-import { call, setPanel } from "../lib/api.js";
+import { live } from "../lib/live.js";
 
 const $ = id => document.getElementById(id);
 
 export function setupPaint(preview) {
   const W = 64, H = 32, led = preview.canvas;
-  const pic = document.createElement("canvas"); pic.width = W; pic.height = H;
-  const pctx = pic.getContext("2d");
   let buf = null;       // the picture, W×H×3 at full 8 bits; null until the first edit
+  let base = null;      // what the server has: buf without the changes not sent yet
+  let stroke = null;    // the stroke being drawn: pixel index -> its colour before the stroke
   let active = false, tool = "brush", stamp = null, hover = null, drag = null;
   let drawing = false, last = null, sprayTimer = null, hue = 0;
   const undo = [], redo = [];
@@ -34,43 +34,62 @@ export function setupPaint(preview) {
   const get = (x, y) => [buf[at(x, y)], buf[at(x, y) + 1], buf[at(x, y) + 2]];
   const shown = (x, y) => quantize(...get(x, y)).join();
 
+  // Every page paints on one picture kept by matrixd (see live.go): this page
+  // sends only the pixels it changes, and merges in other pages' strokes, so
+  // pages painting at once add to each other's work instead of replacing it.
   function start() {
     if (buf) return;
+    // Until the painting arrives from matrixd, start from what the panel shows.
     buf = new Uint8ClampedArray(W * H * 3);
-    const live = preview.latest();
-    if (live) for (let i = 0; i < buf.length; i++) buf[i] = unlevel(live[i]);
+    const shown = preview.latest();
+    if (shown) for (let i = 0; i < buf.length; i++) buf[i] = unlevel(shown[i]);
+    base = buf.slice();
   }
   function begin() {
     start();
-    undo.push(buf.slice());
+    stroke = new Map();
+    undo.push(stroke);
     if (undo.length > 50) undo.shift();
     redo.length = 0;
     buttons();
   }
-  function changed() {
+  function show() {
     const q = new Uint8Array(W * H * 3);
     for (let i = 0; i < buf.length; i += 3) q.set(quantize(buf[i], buf[i + 1], buf[i + 2]), i);
     preview.setOverride(q);
-    send();
   }
+  function changed() { show(); send(); }
   function buttons() { $("pundo").disabled = !undo.length; $("predo").disabled = !redo.length; }
 
-  // One upload at a time; changes made meanwhile go in the next one.
-  let sending = false, pending = false;
-  async function send() {
-    if (sending) { pending = true; return; }
-    sending = true;
-    try {
-      const img = pctx.createImageData(W, H);
-      for (let i = 0, j = 0; i < W * H; i++, j += 3) img.data.set([buf[j], buf[j + 1], buf[j + 2], 255], i * 4);
-      pctx.putImageData(img, 0, 0);
-      const blob = await new Promise(ok => pic.toBlob(ok, "image/png"));
-      const r = await fetch("/api/image", { method: "POST", headers: { "Content-Type": "image/png" }, body: blob });
-      if (r.ok) setPanel(await r.json());
-    } catch {}
-    sending = false;
-    if (pending) { pending = false; send(); }
+  // send sends the pixels that differ from what matrixd has, noting each
+  // one's earlier colour in the stroke (for undo).
+  function send() {
+    const recs = [];
+    for (let i = 0, j = 0; i < W * H; i++, j += 3) {
+      if (buf[j] === base[j] && buf[j + 1] === base[j + 1] && buf[j + 2] === base[j + 2]) continue;
+      if (stroke && !stroke.has(i)) stroke.set(i, [base[j], base[j + 1], base[j + 2]]);
+      recs.push(i & 255, i >> 8, buf[j], buf[j + 1], buf[j + 2]);
+    }
+    if (!recs.length || !live.paint(Uint8Array.from(recs))) return; // offline: kept, sent with the next change
+    base.set(buf);
   }
+  // Other pages' strokes, and the whole painting when this page starts.
+  live.on("paint", recs => {
+    if (!buf) return;
+    for (let k = 0; k + 5 <= recs.length; k += 5) {
+      const j = (recs[k] | recs[k + 1] << 8) * 3;
+      buf.set(recs.subarray(k + 2, k + 5), j); base.set(recs.subarray(k + 2, k + 5), j);
+    }
+    if (active) show();
+  });
+  live.on("canvas", rgb => {
+    if (!active) return;
+    buf = Uint8ClampedArray.from(rgb); base = buf.slice();
+    show();
+  });
+  // After reconnecting (say the page was hidden), send what was painted
+  // meanwhile, then take the painting, which then includes it.
+  live.on("open", () => { if (!active) return; if (buf) send(); live.requestCanvas(); });
 
   // Drawing. Everything goes through plot, which also mirrors when asked.
   function plot(x, y, c) {
@@ -225,11 +244,15 @@ export function setupPaint(preview) {
   setColor($("pcolor").value);
   for (const id of ["psize", "pshape", "pescale", "pmirror"]) $(id).addEventListener("change", preview.redraw);
 
+  // Undo and redo put back this page's own strokes, pixel by pixel, leaving
+  // other pages' strokes alone.
   function history(from, to) {
     if (!from.length) return;
     start();
-    to.push(buf);
-    buf = from.pop();
+    const entry = from.pop(), back = new Map();
+    for (const [i, colour] of entry) { back.set(i, get(i % W, Math.floor(i / W))); buf.set(colour, i * 3); }
+    to.push(back);
+    stroke = null;
     buttons(); changed();
   }
   $("pundo").addEventListener("click", () => history(undo, redo));
@@ -308,7 +331,8 @@ export function setupPaint(preview) {
     if (on === active) return;
     active = on;
     $("preview").classList.toggle("painting", on);
-    if (!on) { stop(); buf = null; hover = null; preview.setOverride(null); }
+    if (!on) { stop(); buf = base = stroke = null; hover = null; preview.setOverride(null); }
+    else live.requestCanvas(); // start from the painting itself, at full colour
     preview.setOverlay(on ? overlay : null);
   }
   return { setActive };
