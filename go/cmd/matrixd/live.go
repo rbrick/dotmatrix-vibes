@@ -11,6 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"dotmatrix/connect4"
 	"dotmatrix/matrix"
 )
 
@@ -20,6 +21,7 @@ import (
 // Server to page:
 //
 //	text   {"t":"state","state":{...}}  the panel's state (as GET /api/state), when it changes
+//	text   {"t":"connect4","game":{...}} the Connect 4 game (as GET /api/connect4), or null, when it changes
 //	binary 1, brightness, 64×32 RGB     what the panel shows (16 levels a channel), when it changes
 //	binary 2, pixel records             paint strokes from another page
 //	binary 3, 64×32 RGB                 the whole painting at full colour: start from this
@@ -57,6 +59,7 @@ type liveHub struct {
 	clients map[*liveClient]bool
 	frame   []byte // the last frame message sent
 	state   []byte // the last state message sent
+	game    []byte // the last Connect 4 message sent
 
 	paintMu  sync.Mutex
 	painting *matrix.Canvas // the shared painting, at full colour
@@ -90,6 +93,10 @@ func (h *liveHub) run() {
 				h.broadcast(liveMsg{websocket.MessageBinary, msg}, nil)
 			}
 		}
+		if msg := h.gameMsg(); !bytes.Equal(msg, h.game) {
+			h.game = msg
+			h.broadcast(liveMsg{websocket.MessageText, msg}, nil)
+		}
 		if n%4 == 0 { // the state 5 times a second
 			if msg, err := json.Marshal(map[string]any{"t": "state", "state": stateOf(h.player)}); err == nil && !bytes.Equal(msg, h.state) {
 				h.state = msg
@@ -97,6 +104,16 @@ func (h *liveHub) run() {
 			}
 		}
 	}
+}
+
+// gameMsg is the Connect 4 game the panel shows, or null.
+func (h *liveHub) gameMsg() []byte {
+	var game any
+	if g, ok := h.player.State().Scene.(*connect4.Game); ok {
+		game = g.State()
+	}
+	msg, _ := json.Marshal(map[string]any{"t": "connect4", "game": game})
+	return msg
 }
 
 // frameMsg is what the panel shows: 16 levels a channel, as it's sent to the LEDs.
@@ -210,7 +227,7 @@ func (h *liveHub) serve(w http.ResponseWriter, r *http.Request) {
 	c := &liveClient{out: make(chan liveMsg, 64)}
 	h.mu.Lock()
 	h.clients[c] = true
-	frame, state := h.frame, h.state
+	frame, state, game := h.frame, h.state, h.game
 	h.mu.Unlock()
 	defer func() {
 		h.mu.Lock()
@@ -225,6 +242,10 @@ func (h *liveHub) serve(w http.ResponseWriter, r *http.Request) {
 		state, _ = json.Marshal(map[string]any{"t": "state", "state": stateOf(h.player)})
 	}
 	c.out <- liveMsg{websocket.MessageText, state}
+	if game == nil {
+		game = h.gameMsg()
+	}
+	c.out <- liveMsg{websocket.MessageText, game}
 	if frame != nil {
 		c.out <- liveMsg{websocket.MessageBinary, frame}
 	}

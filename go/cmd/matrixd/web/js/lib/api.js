@@ -48,12 +48,3 @@ export function useJSON(path, fallback) {
   }, [path]);
   return data;
 }
-
-// useInterval runs fn now and every ms while the component is shown.
-export function useInterval(fn, ms) {
-  useEffect(() => {
-    fn();
-    const t = setInterval(fn, ms);
-    return () => clearInterval(t);
-  }, [ms]);
-}

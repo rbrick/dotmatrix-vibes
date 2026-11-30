@@ -1,9 +1,10 @@
 // The Controllers tab: pair and connect Bluetooth game controllers.
-import { html, useRef, useState } from "../../vendor/preact-htm.js";
-import { send, useInterval } from "../lib/api.js";
+import { html, useEffect, useRef, useState } from "../../vendor/preact-htm.js";
+import { send } from "../lib/api.js";
 import { Button, Buttons, Card, Hint, ListItem, Section } from "../lib/ui.js";
 
-export function Controllers() {
+// It checks for controllers every 2 seconds, only while its tab is open (active).
+export function Controllers({ active }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const busy = useRef(false);
@@ -15,7 +16,12 @@ export function Controllers() {
       setData(await r.json()); setError("");
     } catch (e) { setError(`Bluetooth unavailable: ${e.message}`); }
   };
-  useInterval(load, 2000);
+  useEffect(() => {
+    if (!active) return;
+    load();
+    const t = setInterval(load, 2000);
+    return () => clearInterval(t);
+  }, [active]);
   const connect = async d => {
     busy.current = true;
     await send(d.paired ? "/api/bluetooth/connect" : "/api/bluetooth/pair", { address: d.address });

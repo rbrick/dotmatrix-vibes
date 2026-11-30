@@ -5,7 +5,7 @@
 import { setPanel } from "./api.js";
 
 const FRAME = 1, PAINT = 2, CANVAS = 3;
-const handlers = { frame: new Set(), paint: new Set(), canvas: new Set(), open: new Set(), close: new Set() };
+const handlers = { frame: new Set(), paint: new Set(), canvas: new Set(), connect4: new Set(), open: new Set(), close: new Set() };
 let ws = null, retry = null;
 
 function connect() {
@@ -17,6 +17,7 @@ function connect() {
     if (typeof e.data === "string") {
       const m = JSON.parse(e.data);
       if (m.t === "state") setPanel(m.state);
+      else if (m.t === "connect4") handlers.connect4.forEach(f => f(m.game));
       return;
     }
     const b = new Uint8Array(e.data);
@@ -37,7 +38,8 @@ document.addEventListener("visibilitychange", () => {
 connect();
 
 export const live = {
-  // on(type, fn): "frame" (brightness, rgb), "paint" (records), "canvas" (rgb), "open", "close".
+  // on(type, fn): "frame" (brightness, rgb), "paint" (records), "canvas" (rgb),
+  // "connect4" (the game, or null), "open", "close".
   on(type, fn) { handlers[type].add(fn); return () => handlers[type].delete(fn); },
   // paint sends pixel records (5 bytes each: index as uint16 LE, R, G, B).
   paint(records) {

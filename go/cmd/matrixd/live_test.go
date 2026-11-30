@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"dotmatrix/connect4"
 )
 
 // readUntil reads messages until one passes ok, or fails the test.
@@ -108,5 +110,43 @@ func TestLivePaintingIsShared(t *testing.T) {
 	}
 	if len(saved) != 0 {
 		t.Errorf("saved %d more times", len(saved))
+	}
+}
+
+func TestLiveConnect4IsPushed(t *testing.T) {
+	p := newPlayer(t)
+	hub := newLiveHub(p, func() {})
+	srv := httptest.NewServer(http.HandlerFunc(hub.serve))
+	t.Cleanup(srv.Close)
+	c, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.CloseNow() })
+	game := func() map[string]any {
+		var m struct {
+			T    string
+			Game map[string]any
+		}
+		readUntil(t, c, func(typ websocket.MessageType, d []byte) bool {
+			return typ == websocket.MessageText && json.Unmarshal(d, &m) == nil && m.T == "connect4"
+		})
+		return m.Game
+	}
+	// No game yet: the page is told so straight away.
+	if g := game(); g != nil {
+		t.Fatalf("game before one started: %v", g)
+	}
+	// A game starts, then a move: each is pushed without asking.
+	g := connect4.New(connect4.Options{})
+	p.Show(g)
+	if got := game(); got == nil || got["turn"] != "red" {
+		t.Fatalf("new game: %v", got)
+	}
+	if err := g.Drop(3); err != nil {
+		t.Fatal(err)
+	}
+	if got := game(); got["turn"] != "yellow" {
+		t.Fatalf("after red's move: %v", got)
 	}
 }

@@ -1,6 +1,6 @@
 // The Games tab: Connect 4 on the panel, played here or with a controller.
 import { html, useEffect, useState } from "../../vendor/preact-htm.js";
-import { useInterval } from "../lib/api.js";
+import { live } from "../lib/live.js";
 import { Button, Buttons, Card, Check, Hint, Row, Section, SelectField } from "../lib/ui.js";
 
 export function Connect4() {
@@ -11,11 +11,9 @@ export function Connect4() {
     if (r.ok) setGame(await r.json());
     else if (r.status !== 409) alert(await r.text());
   };
-  // Pick up computer moves and changes made elsewhere.
-  useInterval(async () => {
-    const r = await fetch("/api/connect4");
-    setGame(r.ok ? await r.json() : null);
-  }, 400);
+  // The game arrives over the live connection whenever it changes: moves made
+  // here, on a controller or another page, and the computer's replies.
+  useEffect(() => live.on("connect4", setGame), []);
   useEffect(() => {
     const keys = e => {
       if (!game || e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey) return;
