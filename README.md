@@ -50,7 +50,15 @@ cd go && go run ./cmd/matrixd            # http://127.0.0.1:8080 has a control p
 go run ./cmd/matrixd -addr :8080         # reachable from other machines on the network (no auth!)
 ```
 
-The control page is `go/cmd/matrixd/web`, embedded in `matrixd`: `index.html`, `style.css`, and a script per feature in `web/js` (`core.js` has the shared helpers, tabs and live preview; `init.js` runs last). They are plain scripts with no build step, loaded in order. `web/js/components.js` is a small components library: `ui.number`, `ui.select`, `ui.check`, `ui.button`, `ui.row`, `ui.pictureItem` and others each return a styled element, so a section is built from a few calls. The Art gallery section is built with it, and other sections can move to it as they change. Page files are served with `Cache-Control: no-cache`, so a reload always picks up an update.
+The control page is `go/cmd/matrixd/web`, embedded in `matrixd`. It's built with [Preact](https://preactjs.com) and [htm](https://github.com/developit/htm): React-style components and hooks, with templates as tagged strings instead of JSX. That way there's no build step, and the page is plain ES modules the Pi serves as files. `web/vendor/preact-htm.js` is a pinned copy of htm's 13 KB Preact build, so the page works without the internet. In `web/js`:
+
+- `app.js` is the page: the status line, the live preview and the tabs, each a list of sections.
+- `lib/ui.js` has the components: `Card`, `Field`, `NumberField`, `SelectField`, `Check`, `Button`, `Row`, `PictureItem` and others.
+- `lib/store.js` holds each display's settings, in the shape its API takes. `useSettings(mode)` binds a section to them, `specFor(mode)` is what to send (shared by the section and the rotation), and `loadSpec(state)` fills them from what the panel shows.
+- `sections/*.js` has a section per display, mostly a `Card` of fields bound to its settings.
+- `canvas/` has the live preview and the paint and picture tools, which draw on canvases and are wrapped by their sections.
+
+Page files are served with `Cache-Control: no-cache`, so a reload always picks up an update.
 
 ```bash
 curl -d 'Hello world' -H 'Content-Type: text/plain' localhost:8080/api/text

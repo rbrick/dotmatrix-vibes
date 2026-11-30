@@ -1,7 +1,11 @@
-// Paint a picture: frame an uploaded picture at 64×32, then paint it.
+// Paint a picture: frame an uploaded picture at 64×32, then paint it or show
+// it. The section renders the controls (found by id here), then calls
+// setupPicture once.
+import { call, setPanel } from "../lib/api.js";
 
-// --- Paint a picture: frame an uploaded picture at 64×32, then paint it ---
-(() => {
+const $ = id => document.getElementById(id);
+
+export function setupPicture() {
   const W = 64, H = 32, S = 4; // S×S picture samples are averaged per LED
   const prev = $("upprev"), pctx = prev.getContext("2d");
   const work = document.createElement("canvas");
@@ -111,6 +115,6 @@
   $("upshow").addEventListener("click", async () => {
     const r = await fetch("/api/image", { method: "POST", headers: { "Content-Type": "image/png" }, body: await png() });
     if (!r.ok) { alert(await r.text()); return; }
-    render(await r.json());
+    setPanel(await r.json());
   });
-})();
+}

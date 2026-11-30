@@ -1,7 +1,11 @@
-// Paint: draw on the preview, sending each change to the panel.
+// Paint: draw on the live preview, sending each change to the panel. The
+// Paint section renders the controls (found by id here), then calls
+// setupPaint once; setActive(true) while the Paint tab is open.
+import { call, setPanel } from "../lib/api.js";
 
-// --- Paint: draw on the preview, sending each change to the panel ---
-(() => {
+const $ = id => document.getElementById(id);
+
+export function setupPaint(preview) {
   const W = 64, H = 32, led = preview.canvas;
   const pic = document.createElement("canvas"); pic.width = W; pic.height = H;
   const pctx = pic.getContext("2d");
@@ -62,7 +66,7 @@
       pctx.putImageData(img, 0, 0);
       const blob = await new Promise(ok => pic.toBlob(ok, "image/png"));
       const r = await fetch("/api/image", { method: "POST", headers: { "Content-Type": "image/png" }, body: blob });
-      if (r.ok) render(await r.json());
+      if (r.ok) setPanel(await r.json());
     } catch {}
     sending = false;
     if (pending) { pending = false; send(); }
@@ -307,6 +311,5 @@
     if (!on) { stop(); buf = null; hover = null; preview.setOverride(null); }
     preview.setOverlay(on ? overlay : null);
   }
-  document.addEventListener("tabchange", e => setActive(e.detail === "Paint"));
-  setActive(tabButtons.Paint.getAttribute("aria-selected") === "true");
-})();
+  return { setActive };
+}

@@ -1,62 +1,23 @@
-// Shared helpers: $, the tabs, the status line, the live preview and call().
+// The live preview: the panel's frames, drawn as round, glowing LEDs. Paint
+// mode swaps in its own picture (override) and draws a brush cursor on top
+// (overlay). The Preview component attaches it to its canvas; until then
+// whenReady() waits.
 
-const $ = id => document.getElementById(id);
+let api = null, ready;
+const readyPromise = new Promise(ok => { ready = ok; });
 
-// Keep related controls on one tab without changing their existing forms or IDs.
-const groups = { Text: "Display", "Saved scenes": "Display", Paint: "Paint", "Paint a picture": "Paint", "Art gallery": "Paint", Location: "Weather", "Prayer times": "Weather", "Weather scene": "Weather",
-  Planets: "Space", "Solar system": "Space", "Moon phase": "Space", "Northern lights": "Space", Aquarium: "Space", Fractals: "Fractals", Pokémon: "Pokémon",
-  "Minecraft server": "Servers", "Starfront roofs": "Servers", "Neo Tokyo": "Neo Tokyo", Rotation: "Rotation", "Connect 4": "Games",
-  "Bluetooth controllers": "Controllers", "Software update": "Update" };
-const panels = {}, tabButtons = {}, main = document.querySelector("main");
-let currentPanel;
-for (const node of [...main.children].slice(4)) {
-  if (node.tagName === "H2") {
-    const name = groups[node.textContent];
-    if (!name) throw new Error(`Unassigned tab for ${node.textContent}`);
-    if (!panels[name]) {
-      const panel = document.createElement("section"), button = document.createElement("button");
-      panel.id = `tab-${Object.keys(panels).length}`; panel.className = "tab-panel"; panel.role = "tabpanel";
-      button.type = "button"; button.textContent = name; button.setAttribute("role", "tab");
-      button.setAttribute("aria-controls", panel.id); panel.setAttribute("aria-labelledby", `${panel.id}-button`);
-      button.id = `${panel.id}-button`;
-      $("tabs").append(button); main.append(panel);
-      panels[name] = panel; tabButtons[name] = button;
-      button.addEventListener("click", () => showTab(name));
-    }
-    currentPanel = panels[name];
-  }
-  currentPanel.append(node);
-}
-function showTab(name) {
-  for (const [key, panel] of Object.entries(panels)) {
-    panel.hidden = key !== name;
-    tabButtons[key].setAttribute("aria-selected", String(key === name));
-    tabButtons[key].tabIndex = key === name ? 0 : -1;
-  }
-  try { sessionStorage.setItem("matrix-tab", name); } catch {}
-  document.dispatchEvent(new CustomEvent("tabchange", { detail: name }));
-}
-$("tabs").addEventListener("keydown", e => {
-  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-  e.preventDefault();
-  const names = Object.keys(panels), i = names.indexOf(Object.keys(tabButtons).find(k => tabButtons[k] === document.activeElement));
-  const next = e.key === "Home" ? 0 : e.key === "End" ? names.length-1 : (i + (e.key === "ArrowRight" ? 1 : names.length-1)) % names.length;
-  showTab(names[next]); tabButtons[names[next]].focus();
-});
-const previousTab = sessionStorage.getItem("matrix-tab");
-showTab(panels[previousTab] ? previousTab : "Display");
-
-function render(s) {
-  $("status").className = s.connected ? "ok" : "bad";
-  $("status").textContent = s.connected ? `connected on ${s.port}` : `not connected${s.error ? ": " + s.error : ""}`;
-  return s;
+// attach starts the preview on a canvas inside box (once).
+export function attach(led, box) {
+  if (!api) { api = create(led, box); ready(api); }
+  return api;
 }
 
-// --- Live preview: the panel's frames, drawn as round, glowing LEDs ---
-// Paint mode swaps in its own picture (override) and draws a brush cursor
-// on top (overlay).
-const preview = (() => {
-  const W = 64, H = 32, led = $("led"), ctx = led.getContext("2d");
+// whenReady resolves to the preview once it's attached:
+// { canvas, latest(), setOverride(rgb), setOverlay(fn), redraw() }.
+export const whenReady = () => readyPromise;
+
+function create(led, box) {
+  const W = 64, H = 32, ctx = led.getContext("2d");
   const src = document.createElement("canvas"); src.width = W; src.height = H;
   const sctx = src.getContext("2d"), img = sctx.createImageData(W, H);
   let frame = null, source = null, staleTimer, override = null, overlay = null, queued = false;
@@ -121,12 +82,12 @@ const preview = (() => {
       const bin = atob(e.data.slice(comma + 1)), rgb = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) rgb[i] = bin.charCodeAt(i);
       frame = [Number(e.data.slice(0, comma)), rgb];
-      $("preview").classList.remove("stale");
+      box.classList.remove("stale");
       clearTimeout(staleTimer);
       schedule();
     };
     // EventSource reconnects by itself; grey the picture out meanwhile.
-    source.onerror = () => { staleTimer = setTimeout(() => $("preview").classList.add("stale"), 3000); };
+    source.onerror = () => { staleTimer = setTimeout(() => box.classList.add("stale"), 3000); };
   }
   function disconnect() { if (source) { source.close(); source = null; } }
   document.addEventListener("visibilitychange", () => document.hidden ? disconnect() : connect());
@@ -139,10 +100,4 @@ const preview = (() => {
     setOverlay(fn) { overlay = fn; schedule(); },
     redraw: schedule,
   };
-})();
-
-async function call(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) { alert(await r.text()); return; }
-  return render(await r.json());
 }
